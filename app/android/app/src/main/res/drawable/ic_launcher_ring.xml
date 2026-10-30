@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面图标前景：发光星环 + 四色星团（工程/业务/物业/杂项） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#5545E6F5" android:strokeWidth="1" android:pathData="M54,22a32,32 0,1 1,0 64a32,32 0,1 1,0 -64"/>
+    <path android:fillColor="#00000000" android:strokeColor="#CCAAD7FF" android:strokeWidth="3" android:pathData="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FF45E6F5" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M54,27a27,27 0,0 1,27 27"/>
+    <path android:fillColor="#CCFF9A1F" android:pathData="M42,42m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+    <path android:fillColor="#CC4F8BFF" android:pathData="M66,42m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+    <path android:fillColor="#CC2FD27A" android:pathData="M66,66m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+    <path android:fillColor="#CCC27BFF" android:pathData="M42,66m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,54m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0"/>
+</vector>
