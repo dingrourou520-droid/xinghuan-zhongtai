@@ -113,24 +113,59 @@
 
 **国产手机必做设置**（设置页里有入口）：悬浮窗权限、通知权限、电池「不优化 / 无限制」、允许自启动。不做的话，提醒和悬浮球可能被系统杀掉。
 
-## 7. 部署
+## 7. 设计规范（高端 HUD）
 
-### 后端（任意云服务器，Node 18+）
+**一句话**：深空仪表盘，而不是"暗色主题的普通 App"。信息靠光、线、留白分层，不靠色块。
+
+| 层级 | 规则 |
+|---|---|
+| 主视觉 | 3D 神经星环占首屏约一半；可拖动三维旋转、双指缩放；四档视角（环绕 / 正视 / 斜看 / 贴近） |
+| 色彩 | 底色 `#04060b`；信息色只有四个领域色（工程橙 `#ff9a1f`、业务蓝 `#4f8bff`、物业绿 `#2fd27a`、杂项紫 `#c27bff`）+ 状态色（青 `#45e6f5` 现在 / 交互，红 `#ff4d5e` 逾期，绿 完成）。不新增装饰色 |
+| 字体 | 标题 Michroma（宽体科技感），数据 JetBrains Mono（等宽、`tabular-nums` 防跳动），中文系统黑体。字体随 App 打包，离线可用 |
+| 区块标签 | `01 NEXT 下一步` 格式：编号（青）+ 英文大写等宽小字 + 中文，后接渐隐细线 |
+| 面板 | 半透明渐变 + 8px 毛玻璃 + 四角 10px HUD 角标；不用整圈粗边框 |
+| 数字 | 26–30px 等宽大字 + 11px 单位；数字下方加刻度细线 |
+| 状态 | 顶栏实时状态灯：`GLM ×2`（双核在线，绿灯呼吸）/ `LOCAL`（云端不可用，琥珀）；星环左上角显示帧率 |
+| 动效 | 只用于传达状态：新任务 = 核心射出光束 + 扫描圈；完成一步 = 绿色脉冲回核心；逾期 = 红色闪烁；解析中 = 扫描线 + 阶段文案。尊重系统"减少动态效果" |
+| 质感 | 全屏 3px 扫描线（1.8% 白）+ 暗角，营造屏幕感但不影响阅读 |
+
+**下载页**（接入个人网站）反过来：外层沿用"不合时宜"的纸墨、宋体、朱印，中间用园林的**月洞门**做取景框，门里是实时运行的 3D 星环。纸墨世界望进深空，两种气质靠一扇门衔接。
+
+## 8. 部署
+
+现状：`http://8.134.60.49:18376/` 是个人网站（Express，严格 CSP）。部署后：
+
+| 内容 | 位置 |
+|---|---|
+| 解析服务 | 服务器 `/opt/nexus-ring`，systemd 服务 `nexus-ring`，端口 8787 |
+| 下载页 | `http://8.134.60.49:18376/nexus/`（含实时星环与 APK） |
+| 首页入口 | 首页 `</main>` 前插入「捌 / 星环」区块（原文件自动备份为 `index.html.bak-时间`） |
+
+### 一键部署
 
 ```bash
-cd server
-cp .env.example .env   # 填两组 Key 和 APP_TOKEN
-node server.js         # 正式用 pm2 守护：pm2 start server.js --name nexus
+node deploy/build-bundle.js
 ```
 
-前面用 Nginx/Caddy 配一个 HTTPS 域名，反向代理到 8787 端口。然后在 App 设置里填 `https://你的域名` 和口令，点「测试连接」。
+然后双击 `deploy/一键部署.bat`，提示时输入服务器 root 密码（或自动使用 `~/.ssh/aole-prod.pem` 密钥）。脚本会：起服务 → 自动找到网站目录（与线上首页内容比对）→ 放下载页 → 插入首页入口 → 自检并打印 App 口令。
 
-### 打安卓安装包（二选一）
+**唯一需要在阿里云控制台手动做的**：安全组入方向放行 `TCP 8787`。
 
-- **本机**：装 Android Studio（自带 SDK 和 JDK 21），然后 `cd app && npx cap open android`，点 Run 或 Build → Build APK。
-- **云端**：把项目推到 GitHub，`.github/workflows/android-apk.yml` 会自动打包，在 Actions 页面下载 APK。
+### 打安卓安装包
 
-## 8. 路线图
+本机已装好打包环境（`D:\dev\jdk-21`、`D:\dev\android-sdk`）。因为 Android 构建在 Windows 中文路径下容易出错，打包在英文目录 `D:\dev\nexus-build` 里进行：
+
+```bash
+rm -rf /d/dev/nexus-build && cp -r app /d/dev/nexus-build && cd /d/dev/nexus-build && npx cap sync android
+```
+
+```bash
+cmd //c "cd /d D:\dev\nexus-build\android&& set JAVA_HOME=D:\dev\jdk-21&& set ANDROID_HOME=D:\dev\android-sdk&& gradlew.bat assembleDebug"
+```
+
+产物：`D:\dev\nexus-build\android\app\build\outputs\apk\debug\app-debug.apk`。也可以把仓库推到 GitHub，由 `.github/workflows/android-apk.yml` 在云端打包。
+
+## 9. 路线图
 
 | 阶段 | 内容 |
 |---|---|
@@ -140,8 +175,9 @@ node server.js         # 正式用 pm2 守护：pm2 start server.js --name nexus
 | v0.4 | 每晚自动生成「明日简报」推送；每周按三条线出复盘 |
 | v0.5 | 云端语音识别（智谱 glm-asr 需单独开通资源包，当前账户返回余额不足） |
 
-## 9. 安全提醒
+## 10. 安全提醒
 
 - 两组 Key 已经出现在聊天记录里。正式上线前，建议在智谱控制台**重新生成**并更新 `server/.env`。
+- 服务器 root 密码不要用弱密码（`123456` 已被确认不是当前密码，但也绝不能改成它）。建议在阿里云控制台重置为强密码，或只用密钥登录。
 - `server/.env` 已写入 `.gitignore`，不要提交、不要截图外发。
 - `APP_TOKEN` 泄露了就在 `.env` 里换一个，App 设置里同步更新。

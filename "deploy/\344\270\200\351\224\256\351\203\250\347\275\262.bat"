@@ -1,0 +1,19 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+echo.
+echo   星环中台 · 一键部署到 8.134.60.49
+echo   ------------------------------------------------
+echo   会把解析服务、下载页、安装包传到服务器并自动安装。
+echo   接下来提示 password 时输入服务器 root 密码（输入时不显示字符，属正常）。
+echo.
+if not exist bundle\install.sh (
+  echo   缺少 bundle 目录，请先运行：node build-bundle.js
+  pause
+  exit /b 1
+)
+set KEYOPT=
+if exist "%USERPROFILE%\.ssh\aole-prod.pem" set KEYOPT=-i "%USERPROFILE%\.ssh\aole-prod.pem"
+tar -czf - -C bundle . | ssh %KEYOPT% -o StrictHostKeyChecking=accept-new root@8.134.60.49 "rm -rf /tmp/nexus-deploy && mkdir -p /tmp/nexus-deploy && tar -xzf - -C /tmp/nexus-deploy && bash /tmp/nexus-deploy/install.sh"
+echo.
+pause

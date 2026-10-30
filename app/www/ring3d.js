@@ -593,7 +593,7 @@ function layout(){
   renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
   if (composer) { composer.setPixelRatio(pr); composer.setSize(W, H); }
   camera.aspect = W / H;
-  const t = Math.tan(camera.fov * Math.PI / 360), Rr = 2.2;                // 手机竖屏：让能量格贴近屏幕边，外圈装饰弧允许略出画
+  const t = Math.tan(camera.fov * Math.PI / 360), Rr = 2.2 * (opts.fit || 1);               // 手机竖屏：让能量格贴近屏幕边，外圈装饰弧允许略出画
   fitD = Math.max(Rr * H / (.97 * W * t), Rr / (.97 * t));
   camera.updateProjectionMatrix();
   brainLines.material.uniforms.uPx.value = H * pr / (2 * t);

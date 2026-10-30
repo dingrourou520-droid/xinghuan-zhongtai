@@ -6,3 +6,4 @@ app/android/build/
 app/android/.gradle/
 app/android/local.properties
 *.apk
+deploy/bundle/

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="星环中台：随口说一段话，AI 拆成任务与工作流，三维星环上看全局，到点提醒，退到后台变成悬浮球。安卓 App 下载。">
+<title>星环中台 · 不合时宜</title>
+<link rel="stylesheet" href="nexus.css">
+<script src="lib/three.min.js" defer></script>
+<script src="lib/CopyShader.js" defer></script>
+<script src="lib/LuminosityHighPassShader.js" defer></script>
+<script src="lib/EffectComposer.js" defer></script>
+<script src="lib/RenderPass.js" defer></script>
+<script src="lib/ShaderPass.js" defer></script>
+<script src="lib/UnrealBloomPass.js" defer></script>
+<script src="ring3d.js" defer></script>
+<script src="nexus.js" defer></script>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="bar">
+  <a href="/" class="brand"><span class="seal">不合<br>时宜</span><span>私人异想园林<small>BACK TO THE GARDEN</small></span></a>
+  <span class="crumb">贰 / 造物　·　捌号作品</span>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="copy">
+      <div class="eyebrow">捌 / 星环　NEXUS RING　·　ANDROID</div>
+      <h1>把杂事，<br><em>说给星环听。</em></h1>
+      <p class="lede">工程、业务、物业一肩挑，事情杂、彼此又不相干。<br>随口说一段话，AI 把它拆成任务、步骤与提醒，<br>挂在一枚会转的星环上。</p>
+      <div class="cta">
+        <a class="dl" id="dl" href="nexus-ring.apk" download>
+          <span class="dl-k">下载安卓版</span>
+          <span class="dl-v" id="dlMeta">APK · v0.1</span>
+        </a>
+        <span class="hint">用手机浏览器打开本页，点按钮即可安装</span>
+      </div>
+    </div>
+
+    <figure class="gate" aria-label="实时运行的三维星环">
+      <div class="gate-ring" id="ring"></div>
+      <div class="gate-fallback" id="fallback">星环需要 WebGL 才能显示</div>
+      <figcaption>月洞门里，是你的未来二十四小时<br><small>拖动可旋转 · 双指缩放</small></figcaption>
+    </figure>
+  </section>
+
+  <section class="feats">
+    <div class="section-label">壹 / 它做什么　WHAT IT DOES</div>
+    <ol>
+      <li><b>随口说</b><span>悬浮球一点，打字或说话都行。一口气说三件事也没关系。</span></li>
+      <li><b>自动拆</b><span>GLM 双核把一段话拆成多个任务：关联人员、时间节点、地点、准备物，再排成三到五步工作流。</span></li>
+      <li><b>星环看</b><span>四团神经星云对应工程、业务、物业、杂项；外圈七十二格是未来二十四小时，正上方是此刻。</span></li>
+      <li><b>到点提醒</b><span>每一步都交给系统闹钟。App 被划掉、手机锁屏，也照样响。</span></li>
+      <li><b>串起关联</b><span>同一个人、同一个地点、同一天跨线、疑似记重，自动找出来，一趟跑完。</span></li>
+      <li><b>后台悬浮</b><span>离开 App 即化作一颗星环球：单击随手记，长按直接说话。</span></li>
+    </ol>
+  </section>
+
+  <section class="steps">
+    <div class="section-label">贰 / 安装　HOW TO INSTALL</div>
+    <div class="step-grid">
+      <div><i>01</i><b>下载安装包</b><span>点上方按钮。若提示「未知来源」，在弹窗里允许本次安装。</span></div>
+      <div><i>02</i><b>填服务地址</b><span>打开 App → 设置。服务地址默认已填好，口令向园主索取。</span></div>
+      <div><i>03</i><b>放行三项权限</b><span>悬浮窗、通知、电池不优化。国产手机另需打开「自启动」。</span></div>
+      <div><i>04</i><b>说第一句话</b><span>按右下角星环，说「明天下午三点去三号楼验收，带上图纸」。</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <a href="/" class="back">回到园子 ←</a>
+  <small>星环中台 · NEXUS RING　·　<span id="ver">v0.1</span>　·　以 three.js 造星，以 GLM 拆事</small>
+</footer>
+</body>
+</html>
