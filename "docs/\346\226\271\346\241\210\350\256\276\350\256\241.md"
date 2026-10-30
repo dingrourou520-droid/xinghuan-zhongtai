@@ -181,3 +181,16 @@ cmd //c "cd /d D:\dev\nexus-build\android&& set JAVA_HOME=D:\dev\jdk-21&& set AN
 - 服务器 root 密码不要用弱密码（`123456` 已被确认不是当前密码，但也绝不能改成它）。建议在阿里云控制台重置为强密码，或只用密钥登录。
 - `server/.env` 已写入 `.gitignore`，不要提交、不要截图外发。
 - `APP_TOKEN` 泄露了就在 `.env` 里换一个，App 设置里同步更新。
+
+## 11. 一键更新
+
+| 环节 | 做法 |
+|---|---|
+| 版本号 | 只改 `app/package.json` 一处（发布脚本自动 +1）。`0.1.2` → versionCode `102`，App 用它判断新旧 |
+| 发布 | 双击 `deploy/release.bat`，输入更新说明 → 自动升版本、打包、上传到云端 `PUT /api/release`（需要 `server/.env` 里的 `RELEASE_TOKEN`，不进 App） |
+| 云端 | 新 APK 写入网站 `/nexus/nexus-ring.apk`，同时生成 `version.json`（版本、versionCode、大小、SHA-256、说明）；旧版留一份 `nexus-ring-旧版本.apk` 可回退。版本号不比线上大会被拒绝 |
+| App | 启动 / 切回前台时检查（最多 6 小时一次），设置页可手动「检查更新」。有新版就弹卡片 → 点「立即更新」→ App 内下载（进度条）→ SHA-256 校验 → 调起系统安装器 → 点「安装」 |
+| 首次 | 安卓 8+ 要给 App 打开一次「安装未知应用」，App 会引导并在返回后自动继续 |
+| 签名 | 固定用 `app/android/keystore/nexus.keystore` 签名（备份在 `D:\dev\nexus-keystore-backup.keystore`）。**证书丢了，新版本就无法覆盖安装**，只能卸载重装 |
+
+安卓规定最后一步「安装」必须由用户点确认，任何 App 都绕不过去，所以"一键"指的是：点「立即更新」→ 再点一次「安装」。

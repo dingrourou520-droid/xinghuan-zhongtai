@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// 版本号只在 app/package.json 里改一处：0.1.1 → versionName "0.1.1"、versionCode 101（一键更新靠它比大小）
+def pkgVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def (vMaj, vMin, vPat) = pkgVersion.tokenize('.').collect { it as int }
+
 android {
     namespace "com.nexus.ring"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +11,8 @@ android {
         applicationId "com.nexus.ring"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode vMaj * 10000 + vMin * 100 + vPat
+        versionName pkgVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +20,19 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // 固定签名：安卓只允许同一把证书签的新版本覆盖安装。证书放在 android/keystore/，务必备份，丢了就只能卸载重装
+    signingConfigs {
+        nexus {
+            storeFile file('../keystore/nexus.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.nexus
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

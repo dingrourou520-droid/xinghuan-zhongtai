@@ -8,3 +8,4 @@ app/android/local.properties
 *.apk
 deploy/bundle/
 deploy/nexus-deploy.tar.gz
+app/android/keystore/

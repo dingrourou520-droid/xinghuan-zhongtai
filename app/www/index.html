@@ -239,6 +239,26 @@ textarea:focus{border-color:var(--cyan)}
 .dacts .btn{flex:1}
 .quote{margin-top:12px;font-size:12px;color:var(--dim);border-left:2px solid var(--line2);padding:4px 10px;line-height:1.6}
 
+/* 一键更新 */
+.updmeta{font:11px var(--mono)!important;letter-spacing:.06em;color:var(--mute)!important;margin-bottom:8px!important}
+.updbar{position:relative;height:22px;margin-top:14px;border:1px solid var(--line2);background:rgba(0,0,0,.3)}
+.updbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(69,230,245,.35),var(--cyan));box-shadow:0 0 12px var(--cyan);transition:width .2s}
+.updbar span{position:relative;display:block;text-align:center;font:600 11px/20px var(--mono);color:#fff;letter-spacing:.1em}
+
+/* 确认框 */
+.ask{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(2,4,8,.66);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.ask.on{display:flex;animation:askin .18s ease-out}
+.askbox{width:min(340px,100%);padding:18px 18px 16px;background-color:#0a111e;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.askk{font:10px var(--mono);letter-spacing:.24em;color:var(--cyan)}
+.ask.danger .askk{color:var(--red)}
+.askbox h3{margin:8px 0 6px;font-size:17px;font-weight:500;line-height:1.4}
+.askbox p{margin:0;font-size:13px;color:var(--dim);line-height:1.7;white-space:pre-line}
+.askbox p:empty{display:none}
+.askacts{display:flex;gap:10px;margin-top:18px}
+.askacts .btn{flex:1;height:42px;font-size:14px}
+.ask.danger #askYes{border-color:var(--red);color:var(--red);background:rgba(255,77,94,.1)}
+@keyframes askin{from{opacity:0}to{opacity:1}}
+
 /* 提醒 */
 .toast{position:fixed;left:50%;top:12px;transform:translate(-50%,-140%);width:min(448px,calc(100% - 24px));z-index:80;background:rgba(14,22,38,.97);border:1px solid var(--c,var(--cyan));
   box-shadow:0 0 30px rgba(69,230,245,.25);padding:12px 14px;transition:transform .4s cubic-bezier(.2,.9,.25,1);display:flex;gap:12px;align-items:center}
@@ -280,6 +300,7 @@ textarea:focus{border-color:var(--cyan)}
 /* 设置 */
 .field{margin-top:12px}
 .field label{display:block;font-size:12px;color:var(--dim);margin-bottom:6px}
+.tokhint{display:block;margin-top:6px;font:11px var(--mono);color:var(--dim)}
 .field input{width:100%;height:40px;background:rgba(0,0,0,.35);border:1px solid var(--line2);color:var(--tx);padding:0 10px;font:13px var(--mono);outline:none}
 .note{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px}
 
@@ -351,11 +372,13 @@ textarea:focus{border-color:var(--cyan)}
   <div class="grab"></div>
   <h2>SETTINGS · 设置</h2>
   <div class="field"><label>云端服务地址</label><input id="apiUrl" placeholder="https://你的域名  或  http://电脑局域网IP:8787" inputmode="url"></div>
-  <div class="field"><label>访问口令（和服务器 .env 里的 APP_TOKEN 一致）</label><input id="apiTok" type="password" autocomplete="off"></div>
+  <div class="field"><label>访问口令（和服务器 .env 里的 APP_TOKEN 一致）</label><input id="apiTok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"><small id="tokHint" class="tokhint"></small></div>
   <div class="cap-row"><button class="btn" id="btnTest">测试连接</button><span class="cap-hint" id="testHint">双核：A = glm-4-plus 主力，B = glm-4-flash 兜底；都连不上时用本地规则</span></div>
   <div class="field"><label>后台悬浮球与提醒</label></div>
   <div class="cap-row" style="flex-wrap:wrap;margin-top:0"><button class="btn" id="btnOverlay">悬浮窗权限</button><button class="btn" id="btnBattery">电池白名单</button><button class="btn" id="btnNotify">通知权限</button><button class="btn" id="btnBubble">悬浮球：开</button></div>
   <div class="note" id="permNote">国产手机要同时打开「悬浮窗」「自启动」「后台运行 / 电池不优化」，提醒和悬浮球才不会被系统杀掉。</div>
+  <div class="field"><label>版本与更新</label></div>
+  <div class="cap-row" style="margin-top:0"><button class="btn" id="btnUpd">检查更新</button><span class="cap-hint" id="verHint">当前版本 —</span></div>
   <div class="cap-row"><button class="btn" id="btnReset">重置示例数据</button></div>
   <button class="submit" id="setSave">保存</button>
 </div>
@@ -367,6 +390,19 @@ textarea:focus{border-color:var(--cyan)}
   <div class="seglegend" id="pzLeg"></div>
   <div id="pzTasks"></div>
   <div class="pacts" id="pzActs" style="display:none"><button class="btn" id="pzBack">返回修改</button><button class="btn pri" id="pzOk">确认生成</button></div>
+</div></div>
+
+<!-- 一键更新 -->
+<div id="upd" class="ask" role="dialog" aria-modal="true" aria-labelledby="updT"><div class="askbox hud">
+  <div class="askk">UPDATE · 新版本</div><h3 id="updT"></h3><p id="updMeta" class="updmeta"></p><p id="updNotes"></p>
+  <div class="updbar" id="updBar" hidden><i id="updFill"></i><span id="updPct">0%</span></div>
+  <div class="askacts"><button class="btn" id="updNo">以后再说</button><button class="btn pri" id="updYes">立即更新</button></div>
+</div></div>
+
+<!-- 确认框：替代系统 confirm（安卓 WebView 里按钮是英文 OK / Cancel） -->
+<div id="ask" class="ask" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="askbox hud">
+  <div class="askk" id="askK">CONFIRM</div><h3 id="askT"></h3><p id="askP"></p>
+  <div class="askacts"><button class="btn" id="askNo">取消</button><button class="btn pri" id="askYes">确认</button></div>
 </div></div>
 
 <!-- 提醒 -->
@@ -421,6 +457,8 @@ const localISO = (d = new Date()) => {                   // 带本地时区偏�
   const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-';
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.abs(o) / 60 | 0)}:${pad(Math.abs(o) % 60)}`;
 };
+const cleanTok = v => String(v || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\s​-‍﻿　]/g, '');
+const token = () => cleanTok(store.get('nexus.token', ''));
 const WK = '日一二三四五六';
 function fmtWhen(ts){
   const d = new Date(ts), n = new Date(), d0 = new Date(n).setHours(0,0,0,0), diff = Math.floor((new Date(ts).setHours(0,0,0,0) - d0) / DAY);
@@ -552,7 +590,7 @@ async function parseInput(text, onStage){
   try {
     onStage && onStage(`连接云端 · 核心 A glm-4-plus`);
     const r = await fetch(server() + '/api/parse', {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined,
-      headers: {'Content-Type': 'application/json', 'X-App-Token': store.get('nexus.token', '')}, body: JSON.stringify({text, now: localISO()})});
+      headers: {'Content-Type': 'application/json', 'X-App-Token': token()}, body: JSON.stringify({text, now: localISO()})});
     const j = await r.json().catch(() => ({}));
     if (r.ok && j && Array.isArray(j.tasks) && j.tasks.length) { j.via = `核心 ${j.core} · ${j.model} · ${(j.ms / 1000).toFixed(1)}s`; return normalize(j, text); }
     throw new Error(j.error || 'HTTP ' + r.status);
@@ -973,7 +1011,7 @@ document.addEventListener('click', e => {
   const af = e.target.closest('[data-af]'); if (af) { allFilter = af.dataset.af; renderAllTasks(); return; }
   const df = e.target.closest('[data-df]'); if (df) { filter = filter === +df.dataset.df ? null : +df.dataset.df; renderAll(); return; }
   const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
-  const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('删除这个任务？')) { tasks = tasks.filter(x => x.id !== dl.dataset.del); save(); closeSheet(); renderAll(); } return; }
+  const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
   if (e.target.id === 'tryRemind') { const o = allSteps()[0]; if (o) setTimeout(() => remind(o.t, o.s), 3000); flash('3 秒后弹出提醒（正式版走系统推送）'); }
 });
 function toggleStep(id, i){
@@ -1080,6 +1118,22 @@ async function runParse(text, done){
   $('#fab').classList.remove('busy');
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+/* App 内确认框：askConfirm(标题, {text, ok, cancel, danger}) → Promise<boolean> */
+let askOpen = null;
+function askConfirm(title, o = {}){
+  return new Promise(res => {
+    const el = $('#ask');
+    $('#askT').textContent = title; $('#askP').textContent = o.text || '';
+    $('#askK').textContent = o.danger ? 'DELETE · 删除' : 'CONFIRM · 确认';
+    $('#askYes').textContent = o.ok || '确认'; $('#askNo').textContent = o.cancel || '取消';
+    el.classList.toggle('danger', !!o.danger); el.classList.add('on');
+    const done = v => { el.classList.remove('on'); $('#askYes').onclick = $('#askNo').onclick = el.onclick = null; askOpen = null; res(v); };
+    askOpen = () => done(false);
+    $('#askYes').onclick = () => done(true);
+    $('#askNo').onclick = () => done(false);
+    el.onclick = e => { if (e.target === el) done(false); };
+  });
+}
 $('#pzBack').onclick = () => { $('#parse').classList.remove('on'); if (homeOn) showQp(); else openSheet('#sCap'); };
 $('#pzOk').onclick = () => {
   $$('[data-ti]').forEach(inp => pending.tasks[+inp.dataset.ti].title = inp.value.trim() || pending.tasks[+inp.dataset.ti].title);
@@ -1135,7 +1189,7 @@ function goApp(){ homeOn = false; hideQp(); $('#home').classList.remove('on'); b
 $('#btnMin').onclick = async () => {
   if (!NATIVE) return goHome();                          // 电脑预览：模拟桌面 + 悬浮球
   const st = P.FloatBubble ? await P.FloatBubble.status().catch(() => ({})) : {};
-  if (!st.overlay) { if (confirm('还没有悬浮窗权限，收起后不会出现悬浮球。现在去开启？')) return P.FloatBubble.requestOverlay(); }
+  if (!st.overlay) { if (await askConfirm('还没有悬浮窗权限', {text: '收起后不会出现悬浮球。现在去开启？', ok: '去开启', cancel: '直接收起'})) return P.FloatBubble.requestOverlay(); }
   P.App.minimizeApp();
 };
 let drag = null, lpT = 0;
@@ -1220,17 +1274,79 @@ async function initNative(){
       const st = await P.FloatBubble.status();
       if (!st.overlay && !store.get('nexus.askedOverlay', false)) {
         store.set('nexus.askedOverlay', true);
-        if (confirm('开启后台悬浮球？\n\n退出 App 后桌面上会留一个星环球：单击随手记，长按直接语音。\n需要在下一页打开「显示在其他应用上层」。')) P.FloatBubble.requestOverlay();
+        if (await askConfirm('开启后台悬浮球？', {text: '退出 App 后桌面上会留一个星环球：单击随手记，长按直接语音。\n需要在下一页打开「显示在其他应用上层」。', ok: '去开启', cancel: '以后再说'})) P.FloatBubble.requestOverlay();
       }
     } catch(e) {}
   }
   if (P.App) P.App.addListener('backButton', () => {
-    if ($('#parse').classList.contains('on')) $('#parse').classList.remove('on');
+    if ($('#upd').classList.contains('on')) hideUpdate();
+    else if (askOpen) askOpen();
+    else if ($('#parse').classList.contains('on')) $('#parse').classList.remove('on');
     else if (openSheetId) closeSheet();
     else P.App.minimizeApp();                            // 返回键不退出，而是收到后台变成悬浮球
   });
   scheduleNative(); syncBubble();
 }
+
+/* ================= 10.5 一键更新 ================= */
+/* 新版本放在网站的 /nexus/ 下（电脑上运行「发布更新」自动上传）；这里比 versionCode 决定要不要更新 */
+const UPDATE_BASE = 'http://8.134.60.49:18376/nexus/';
+let appInfo = {version: '网页预览', build: '0'}, updMeta = null;
+async function loadAppInfo(){
+  if (NATIVE && P.App) try { appInfo = await P.App.getInfo(); } catch(e) {}
+  $('#verHint').textContent = `当前版本 v${appInfo.version}`;
+}
+async function checkUpdate(manual){
+  try {
+    const r = await fetch(UPDATE_BASE + 'version.json?t=' + Date.now(), {cache: 'no-store'}), m = await r.json();
+    store.set('nexus.updCheck', Date.now());
+    if (!m || !m.code) { if (manual) flash('云端还没有版本信息'); return; }
+    if (m.code > +appInfo.build || (!NATIVE && manual)) showUpdate(m);
+    else if (manual) flash(`已是最新版 v${appInfo.version}`);
+  } catch(e) { if (manual) flash('检查更新失败：' + (e.message || e)); }
+}
+function showUpdate(m){
+  updMeta = m;
+  $('#updT').textContent = `发现新版本 v${m.version}`;
+  $('#updMeta').textContent = `当前 v${appInfo.version} → v${m.version} · ${(m.size / 1048576).toFixed(1)} MB · ${m.date || ''}`;
+  $('#updNotes').textContent = m.notes || '体验优化与问题修复';
+  $('#updBar').hidden = true; $('#updYes').disabled = false; $('#updYes').textContent = '立即更新'; $('#updNo').textContent = '以后再说';
+  $('#upd').classList.add('on');
+}
+function hideUpdate(){ $('#upd').classList.remove('on'); }
+async function doUpdate(){
+  const m = updMeta; if (!m) return;
+  const url = UPDATE_BASE + (m.url || 'nexus-ring.apk') + '?v=' + m.code;
+  if (!NATIVE || !P.Updater) { window.open(url, '_blank'); return; }   // 电脑预览：直接下载
+  const U = P.Updater;
+  if (!(await U.canInstall()).allowed) {
+    hideUpdate();
+    if (await askConfirm('需要允许安装更新', {text: '安卓要求先给「星环中台」打开「安装未知应用」权限，只需要开一次。\n开好后返回 App，会自动继续更新。', ok: '去开启'})) {
+      store.set('nexus.updResume', 1); U.openInstallSettings();
+    }
+    return;
+  }
+  $('#updYes').disabled = true; $('#updYes').textContent = '下载中…'; $('#updBar').hidden = false;
+  const sub = await U.addListener('progress', d => { const p = d.pct >= 0 ? d.pct : 0; $('#updFill').style.width = p + '%'; $('#updPct').textContent = d.pct >= 0 ? p + '%' : (d.got / 1048576).toFixed(1) + ' MB'; });
+  try {
+    await U.install({url, sha256: m.sha256 || ''});
+    $('#updPct').textContent = '已打开安装界面'; $('#updYes').textContent = '点「安装」完成更新'; $('#updNo').textContent = '关闭';
+  } catch(e) {
+    $('#updYes').disabled = false; $('#updYes').textContent = '重试'; $('#updPct').textContent = '失败：' + (e.message || e);
+  } finally { sub.remove(); }
+}
+$('#updYes').onclick = doUpdate;
+$('#updNo').onclick = hideUpdate;
+$('#btnUpd').onclick = () => checkUpdate(true);
+async function initUpdate(){
+  await loadAppInfo();
+  const last = store.get('nexus.updCheck', 0);
+  if (Date.now() - last > 6 * H) setTimeout(() => checkUpdate(false), 2500);   // 启动后稍等再查，不抢首屏
+}
+if (P.App) P.App.addListener('resume', async () => {
+  if (store.get('nexus.updResume', 0) && P.Updater && (await P.Updater.canInstall()).allowed) { store.set('nexus.updResume', 0); if (updMeta) { showUpdate(updMeta); doUpdate(); } }
+  else if (Date.now() - store.get('nexus.updCheck', 0) > 6 * H) checkUpdate(false);
+});
 
 /* ================= 11. 设置 ================= */
 const onlyApp = () => flash('这个开关只在手机 App 里有效');
@@ -1244,18 +1360,25 @@ async function refreshPerm(){
     $('#btnBubble').textContent = '悬浮球：' + (st.enabled ? '开' : '关');
   } catch(e) {}
 }
-$('#btnSet').onclick = () => { $('#apiUrl').value = server(); $('#apiTok').value = store.get('nexus.token', ''); openSheet('#sSet'); refreshPerm(); };
-$('#setSave').onclick = () => { store.set('nexus.server', $('#apiUrl').value.trim()); store.set('nexus.token', $('#apiTok').value.trim()); closeSheet(); flash('已保存'); };
+$('#btnSet').onclick = () => { $('#apiUrl').value = server(); $('#apiTok').value = token(); tokHint(); openSheet('#sSet'); refreshPerm(); };
+function tokHint(){
+  const raw = $('#apiTok').value, v = cleanTok(raw), el = $('#tokHint');
+  const fixed = raw.replace(/s/g, '') !== v ? ' · 已把全角字符转成半角' : '';
+  el.textContent = v ? `已输入 ${v.length} 位${fixed}` : '';
+  el.style.color = /[^0-9a-zA-Z]/.test(v) ? 'var(--amber)' : 'var(--dim)';
+}
+$('#apiTok').oninput = tokHint;
+$('#setSave').onclick = () => { store.set('nexus.server', $('#apiUrl').value.trim()); store.set('nexus.token', cleanTok($('#apiTok').value)); closeSheet(); flash('已保存'); };
 $('#btnTest').onclick = async () => {
   const base = ($('#apiUrl').value.trim() || DEFAULT_SERVER).replace(/\/+$/, ''), h = $('#testHint');
   h.textContent = '连接中…';
   try {
-    const r = await fetch(base + '/api/health', {headers: {'X-App-Token': $('#apiTok').value.trim()}}), j = await r.json();
+    const r = await fetch(base + '/api/health', {headers: {'X-App-Token': cleanTok($('#apiTok').value)}}), j = await r.json();
     h.textContent = !j.ok ? '服务异常' : j.auth === false ? '已连上，但口令不对' : `已连上 · ${j.cores.map(c => c.name + ' ' + c.model).join(' / ')}`;
     h.style.color = j.ok && j.auth !== false ? 'var(--green)' : 'var(--amber)';
   } catch(e) { h.textContent = '连不上：' + (e.message || e); h.style.color = 'var(--red)'; }
 };
-$('#btnReset').onclick = () => { if (confirm('清空当前任务并恢复示例数据？')) { seed(); closeSheet(); renderAll(); } };
+$('#btnReset').onclick = async () => { if (await askConfirm('清空当前任务并恢复示例数据？', {text: '你记录的所有任务都会被清空，无法恢复。', ok: '确认清空', danger: true})) { seed(); closeSheet(); renderAll(); } };
 $('#btnOverlay').onclick = () => NATIVE ? P.FloatBubble.requestOverlay() : onlyApp();
 $('#btnBattery').onclick = () => NATIVE ? P.FloatBubble.requestBattery() : onlyApp();
 $('#btnBubble').onclick = async () => {
@@ -1278,7 +1401,7 @@ function clock(){
   $('#hmD').textContent = `${d.getMonth() + 1}月${d.getDate()}日 星期${WK[d.getDay()]}`;
   tickCd();
 }
-stars(); resize();
+stars(); resize(); initUpdate();
 use3D = !!(window.Ring3D && Ring3D.init($('.ringwrap'), {domains: DOM,
   onTask: id => { selId = id; openDetail(id); renderAll(); },
   onDomain: i => { filter = i == null || filter === i ? null : i; if (i == null) selId = null; renderAll(); }}));
@@ -1290,7 +1413,7 @@ setInterval(clock, 1000);
 async function pingCore(){
   const el = $('#core');
   try {
-    const r = await fetch(server() + '/api/health', {headers: {'X-App-Token': store.get('nexus.token', '')}}), j = await r.json();
+    const r = await fetch(server() + '/api/health', {headers: {'X-App-Token': token()}}), j = await r.json();
     const good = j.ok && j.auth !== false;
     el.className = 'status ' + (good ? 'on' : 'off'); el.lastChild.textContent = good ? `GLM ×${j.cores.length}` : 'TOKEN?';
   } catch(e) { el.className = 'status off'; el.lastChild.textContent = 'LOCAL'; }

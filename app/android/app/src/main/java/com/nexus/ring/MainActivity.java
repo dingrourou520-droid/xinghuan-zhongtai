@@ -9,6 +9,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FloatBubblePlugin.class);
+        registerPlugin(UpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         handle(getIntent());
     }
@@ -27,13 +28,14 @@ public class MainActivity extends BridgeActivity {
     /** 回到 App：收起悬浮球 */
     @Override public void onResume() {
         super.onResume();
+        UpdaterPlugin.installing = false;
         stopService(new Intent(this, BubbleService.class));
     }
 
     /** 离开 App：变成悬浮球。在 onPause（仍算前台）里启动前台服务，避开 Android 12+ 的后台启动限制 */
     @Override public void onPause() {
         super.onPause();
-        if (!FloatBubblePlugin.enabled(this) || isFinishing()) return;
+        if (!FloatBubblePlugin.enabled(this) || isFinishing() || UpdaterPlugin.installing) return;
         Intent s = new Intent(this, BubbleService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);

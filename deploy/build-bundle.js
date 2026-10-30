@@ -6,6 +6,8 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'bundle'), N
 const apk = process.argv[2] || 'D:/dev/nexus-build/android/app/build/outputs/apk/debug/app-debug.apk';
 const cp = (a, b) => { fs.mkdirSync(path.dirname(b), {recursive: true}); fs.cpSync(a, b, {recursive: true}); };
 
+let prevNotes = '';                                     // release.js 写进来的更新说明，重建部署包时保留
+try { prevNotes = JSON.parse(fs.readFileSync(path.join(NX, 'version.json'), 'utf8')).notes || ''; } catch (e) {}
 fs.rmSync(OUT, {recursive: true, force: true});
 cp(path.join(__dirname, 'install.sh'), path.join(OUT, 'install.sh'));
 cp(path.join(__dirname, 'entry.html'), path.join(OUT, 'entry.html'));
@@ -18,8 +20,11 @@ cp(path.join(ROOT, 'app', 'www', 'ring3d.js'), path.join(NX, 'ring3d.js'));
 if (fs.existsSync(apk)) {
   cp(apk, path.join(NX, 'nexus-ring.apk'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'package.json'), 'utf8')), d = new Date();
-  fs.writeFileSync(path.join(NX, 'version.json'), JSON.stringify({version: pkg.version, size: fs.statSync(apk).size,
-    date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`}));
+  const [a, b, c] = pkg.version.split('.').map(Number), buf = fs.readFileSync(apk);
+  // 字段与云端 /api/release 生成的一致：code 给 App 比新旧，sha256 给 App 校验下载完整
+  fs.writeFileSync(path.join(NX, 'version.json'), JSON.stringify({version: pkg.version, code: a * 10000 + b * 100 + c, size: buf.length,
+    sha256: require('crypto').createHash('sha256').update(buf).digest('hex'),
+    date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, notes: prevNotes, url: 'nexus-ring.apk'}));
   console.log('APK  ', (fs.statSync(apk).size / 1048576).toFixed(1), 'MB');
 } else console.warn('没找到 APK：', apk, '（下载页按钮会 404）');
 // install.sh 必须是 LF 换行，否则 bash 会报错

@@ -154,9 +154,50 @@ function readBody(req){
   });
 }
 
+/* ---------- 版本发布：电脑端 PUT 新 APK → 写进网站的 /nexus 目录；App 端 GET 查最新版 ---------- */
+const crypto = require('crypto');
+const SITE_DIR = env.NEXUS_SITE_DIR || '';             // 网站里的 nexus 目录，安装脚本自动写入
+const RELEASE_TOKEN = env.RELEASE_TOKEN || '';         // 发布口令，只放在电脑和服务器上，不进 App
+const MAX_APK = 80 * 1024 * 1024;
+function readRaw(req, max){
+  return new Promise((ok, no) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => { n += c.length; if (n > max) { no(Object.assign(new Error('文件太大'), {status: 413})); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => ok(Buffer.concat(chunks)));
+    req.on('error', no);
+  });
+}
+function readVersion(){
+  try { return JSON.parse(fs.readFileSync(path.join(SITE_DIR, 'version.json'), 'utf8')); } catch (e) { return null; }
+}
+async function release(req, q){
+  if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
+  if (!SITE_DIR || !fs.existsSync(SITE_DIR)) throw Object.assign(new Error('服务器没配置 NEXUS_SITE_DIR'), {status: 500});
+  const version = String(q.get('version') || ''), code = parseInt(q.get('code'), 10);
+  if (!/^\d+\.\d+\.\d+$/.test(version) || !(code > 0)) throw Object.assign(new Error('version / code 不合法'), {status: 400});
+  const cur = readVersion();
+  if (cur && cur.code >= code) throw Object.assign(new Error(`线上已是 v${cur.version}（${cur.code}），新版本号必须更大`), {status: 409});
+  const apk = await readRaw(req, MAX_APK);
+  if (apk.length < 1024 || apk.readUInt32LE(0) !== 0x04034b50) throw Object.assign(new Error('上传的不是 APK'), {status: 400});
+  const sha256 = crypto.createHash('sha256').update(apk).digest('hex');
+  const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const meta = {version, code, size: apk.length, sha256, date, notes: String(q.get('notes') || '').slice(0, 1000), url: 'nexus-ring.apk'};
+  const live = path.join(SITE_DIR, 'nexus-ring.apk');
+  if (fs.existsSync(live) && cur) fs.copyFileSync(live, path.join(SITE_DIR, `nexus-ring-${cur.version}.apk`));   // 留一份上个版本，出问题可回退
+  fs.writeFileSync(live + '.tmp', apk); fs.renameSync(live + '.tmp', live);                                       // 先写临时文件再改名，下载中途不会拿到半个包
+  fs.writeFileSync(path.join(SITE_DIR, 'version.json.tmp'), JSON.stringify(meta)); fs.renameSync(path.join(SITE_DIR, 'version.json.tmp'), path.join(SITE_DIR, 'version.json'));
+  console.log(`[release] v${version} (${code}) ${apk.length}B sha256=${sha256.slice(0, 12)}`);
+  return meta;
+}
+
 http.createServer(async (req, res) => {
-  const url = req.url.split('?')[0];
+  const [url, qs] = req.url.split('?');
   if (req.method === 'OPTIONS') return send(res, 204, {});
+  if (url === '/api/version') return send(res, 200, readVersion() || {});
+  if (url === '/api/release' && req.method === 'PUT') {
+    try { return send(res, 200, await release(req, new URLSearchParams(qs || ''))); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
   if (url === '/api/health') return send(res, 200, {ok: true, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN, cores: CORES.map(c => ({name: c.name, model: c.model}))});
   if (url === '/api/parse' && req.method === 'POST') {
     if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN) return send(res, 401, {error: '口令不对'});

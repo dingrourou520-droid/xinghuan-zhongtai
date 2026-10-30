@@ -56,6 +56,7 @@ if [ -z "$WEB" ]; then
   if [ -n "${FALLBACK:-}" ]; then WEB="$FALLBACK"; warn "首页内容没对上（可能有缓存或模板），按 $WEB 处理"; else echo "  ✗ 没找到网站目录（找 kairos.html 失败）"; exit 1; fi
 fi
 ok "网站目录：$WEB"
+sed -i '/^NEXUS_SITE_DIR=/d' "$APP/.env" && echo "NEXUS_SITE_DIR=$WEB/nexus" >> "$APP/.env"   # 一键更新：新版 APK 发布到这里
 
 echo "== 3/4 下载页 /nexus/"
 rm -rf "$WEB/nexus.new" && cp -r "$HERE/site/nexus" "$WEB/nexus.new"
@@ -73,7 +74,9 @@ else
   if grep -q 'id="nexus-entry"' "$WEB/index.html"; then ok "已插入首页（备份：index.html.bak-$STAMP）"; else cp "$WEB/index.html.bak-$STAMP" "$WEB/index.html"; warn "首页没找到 </main>，已还原，未插入"; fi
 fi
 
+systemctl restart nexus-ring && sleep 2
 echo "== 验证"
+printf '  更新接口     → %s\n' "$(curl -s http://127.0.0.1:8787/api/version)"
 printf '  /nexus/      → %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$SITE_PORT/nexus/")"
 printf '  /nexus/*.apk → %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$SITE_PORT/nexus/nexus-ring.apk")"
 printf '  首页入口     → %s\n' "$(curl -s "http://127.0.0.1:$SITE_PORT/" | grep -c 'nexus-entry') 处"
