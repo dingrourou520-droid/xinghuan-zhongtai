@@ -7,3 +7,4 @@ app/android/.gradle/
 app/android/local.properties
 *.apk
 deploy/bundle/
+deploy/nexus-deploy.tar.gz
