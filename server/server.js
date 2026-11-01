@@ -21,10 +21,11 @@ const APP_TOKEN = env.APP_TOKEN || '';                  // 设了就要求 App �
 /* ---------- 双核：A 主力，B 兜底 ---------- */
 const CORES = [
   {name: 'A', key: env.GLM_KEY_A, model: env.GLM_MODEL_A || 'glm-4-plus',  timeout: +env.GLM_TIMEOUT_A || 25000},
-  {name: 'B', key: env.GLM_KEY_B, model: env.GLM_MODEL_B || 'glm-4-flash', timeout: +env.GLM_TIMEOUT_B || 20000}
+  {name: 'B', key: env.GLM_KEY_B, model: env.GLM_MODEL_B || 'glm-4-flash', timeout: +env.GLM_TIMEOUT_B || 30000}
 ].filter(c => c.key);
 if (!CORES.length) console.warn('[warn] .env 里没有 GLM_KEY_A / GLM_KEY_B，/api/parse 将不可用');
 
+const REV = require('crypto').createHash('sha256').update(fs.readFileSync(__filename)).digest('hex').slice(0, 12);   // 当前代码版本，自更新后用来核对
 const DOMAINS = ['ENG', 'BIZ', 'PROP', 'MISC'];
 
 /* 模型自己算「周五」「下周一」容易错，直接给它一张未来两周的日历去查 */
@@ -41,32 +42,37 @@ function calendar(nowLocal){
 function systemPrompt(nowLocal){
   const off = (String(nowLocal).match(/([+-]\d{2}:\d{2}|Z)$/) || ['+08:00'])[0];
   return `你是「星环中台」的任务拆解引擎。用户是一名同时负责工程、业务、物业三条线的管理者，事情杂、相互之间关联弱。
-用户会用口语（常来自语音识别，可能有错别字、没有标点）一口气说一件或多件事。你要把它整理成结构化任务。
+用户会用口语（常来自语音识别，可能有错别字、没有标点）说一段话。你要把**这一段话整理成一个主任务**（tasks 数组里只放 1 个元素）。
 
 当前时间：${nowLocal}。所有时间都用 ${off} 时区偏移输出。
 日历（换算「周几」「下周几」时必须查这张表，不要自己推算；「周五」指本周五，今天就是周五时指今天；「下周X」指下一张表里第二个周X）：
 ${calendar(nowLocal)}
 
 ## 规则
-1. 一段话里有几件独立的事，就拆成几个 task；「带上…」「记得准备…」这类补充归到它所属的那件事，不单独成任务。
+1. 一段话只出一个主任务，不要拆成多个 task：
+   - 简单的事：直接给 steps（3~5 步工作流），不要 subs。
+   - 复杂的事（包含几块相对独立的工作，或用户一口气说了几件事）：拆成 2~5 个子任务放进 subs，每个子任务**只有** title / domain / due / steps（2~4 步）四个字段，人员、地点、准备物都汇总写在主任务上；此时主任务的 steps 留空数组，主任务 title 概括整体（如「3号楼整改与报价跟进」），due 取所有子任务里最晚的。
+   - 「带上…」「记得准备…」这类补充归到它所属的那块，不单独成子任务。能用步骤说清的就不要硬拆子任务。
 2. domain 只能是：ENG（工程：工地、施工、验收、图纸、监理、整改、消防、进度款…）、BIZ（业务：客户、合同、报价、投标、回款、采购、汇报…）、PROP（物业：业主、小区、保洁、保安、电梯、维修、投诉、巡检、物业费…）、MISC（其它）。
 3. title：动宾短语，12 字左右，去掉时间词，例如「3号楼消防验收对接」。
 4. people：出现的人或单位角色（张工、李总、监理、业主、财务…）。place：地点，没有就空字符串。prep：需要准备 / 携带的东西。
 5. due：这件事的主时间点，ISO 8601 带时区偏移。说了日期没说钟点用 09:00；「X前 / X之前」是截止时间，取那天 17:30（若那天就是今天且已过 17:30，取今天 21:00）；完全没说时间就定为今天 18:00（已过则明天 09:00），并把 time_found 设为 false。不要输出早于当前时间的 due（除非用户明确说的是过去）。
-6. steps：把这件事拆成 3~5 步工作流，按时间先后：
+6. steps（主任务或每个子任务各自的）：按时间先后：
    - 有 people 时，第一步「联系 <具体人名> 确认 <具体事项>」；没有 people 就不要编「联系相关人员」这种空话。
    - 有 prep 时，必须有一步「准备：<逐项列出 prep>」。
-   - 主步骤 main=true，就是 title 说的那件事本身（不是联系、不是准备），时间 = due，文字写清动作和地点。全任务只有一个 main。
+   - 主步骤 main=true，就是 title 说的那件事本身（不是联系、不是准备），时间 = due，文字写清动作和地点。每个 steps 列表里只有一个 main。
    - 最后一步是收尾跟进（工程：整改闭环 / 资料归档；业务：发纪要 / 约定下一步；物业：回访业主 / 登记台账），在 due 之后 1 天内。
    - 准备类步骤留出提前量：隔天的事前一天 16:00 前后准备；当天的事至少提前 1 小时，但不能早于当前时间。
    - 每步文字 18 字以内，要具体，避免「处理相关事宜」这类空话。
-7. remind：每步的提醒时间，主步骤提前 30 分钟，其余等于该步 due。
+7. 提醒时间由系统自动计算，不用输出。
 8. spans：从原话里**原样摘抄**的片段（必须是原文子串，用于高亮）：people / time / place / prep 四类。
-9. raw：这件事对应的原话片段。
+9. raw：整段原话。
+10. 输出前自检：JSON 必须合法，括号配对，数组元素之间有逗号，最后不要多余的括号。
 
 ## 只输出 JSON，不要任何解释，格式：
 {"tasks":[{"title":"","domain":"ENG","people":[],"place":"","prep":[],"due":"2026-01-01T09:00:00+08:00","time_found":true,
-"steps":[{"t":"","due":"","remind":"","main":false}],
+"steps":[{"t":"","due":"","main":false}],
+"subs":[{"title":"","domain":"ENG","due":"","steps":[{"t":"","due":"","main":false}]}],
 "spans":{"people":[],"time":[],"place":[],"prep":[]},"raw":""}]}`;
 }
 
@@ -84,7 +90,45 @@ async function callCore(core, text, nowLocal){
   if (!r.ok || j.error) throw new Error(`HTTP ${r.status} ${j.error ? j.error.code + ' ' + j.error.message : ''}`);
   let s = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
   s = s.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
-  return {data: JSON.parse(s), usage: j.usage};
+  return {data: parseJSON(s), usage: j.usage};
+}
+/* 模型偶尔在 JSON 后面多吐一段：取第一个括号配平的对象 */
+function parseJSON(s){
+  try { return JSON.parse(s); } catch (e) {
+    const b = s.indexOf('{'); let depth = 0, str = false, esc = false;
+    for (let i = b; b >= 0 && i < s.length; i++) {
+      const c = s[i];
+      if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) return JSON.parse(s.slice(b, i + 1));
+    }
+    throw e;
+  }
+}
+
+/* 时间线校正：只留一个主步骤，钉在 due；前面的步骤不晚于它，后面的至少晚 1 小时；主步骤提前 1 小时提醒 */
+function fixSteps(list, due, title, nowMs){
+  const iso = (v, fb) => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : fb; };
+  const steps = (Array.isArray(list) ? list : []).map(s => ({t: String(s.t || s.title || '').trim(), due: iso(s.due, due), main: !!s.main})).filter(s => s.t);
+  if (!steps.some(s => s.main)) steps.push({t: title.trim() || '执行', due, main: true});
+  const dueMs = Date.parse(due), mi = steps.findIndex(s => s.main), H = 36e5;
+  steps.forEach((s, i) => {
+    if (i !== mi) s.main = false;
+    let ms = Date.parse(s.due);
+    if (i === mi) ms = dueMs;
+    else if (i < mi) ms = Math.max(Math.min(ms, dueMs - (mi - i) * .25 * H), Math.min(nowMs + 5 * 6e4, dueMs - 6e4));
+    else ms = Math.max(ms, dueMs + H);
+    s.due = new Date(ms).toISOString();
+    s.remind = new Date(i === mi ? ms - H : ms).toISOString();
+  });
+  return steps;
+}
+
+/* 主任务归属：模型给了就用；给的是 MISC 而子任务大多属于某条线，就跟子任务走 */
+function domainOf(t, subs){
+  const own = DOMAINS.includes(t.domain) ? t.domain : 'MISC', cnt = {};
+  if (own !== 'MISC') return own;
+  subs.forEach(u => { if (DOMAINS.includes(u.domain) && u.domain !== 'MISC') cnt[u.domain] = (cnt[u.domain] || 0) + 1; });
+  return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 'MISC';
 }
 
 /* 模型偶尔漏字段或给出怪值：在这里兜住，App 端拿到的永远是完整结构 */
@@ -92,33 +136,31 @@ function clean(data, text, nowMs){
   const iso = (v, fb) => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : new Date(fb).toISOString(); };
   const arr = v => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean) : [];
   const tasks = (Array.isArray(data && data.tasks) ? data.tasks : []).map(t => {
-    const due = iso(t.due, nowMs + 864e5);
-    let steps = (Array.isArray(t.steps) ? t.steps : []).map(s => ({t: String(s.t || s.title || '').trim(), due: iso(s.due, due), remind: iso(s.remind || s.due, due), main: !!s.main})).filter(s => s.t);
-    if (!steps.some(s => s.main)) steps.push({t: String(t.title || '').trim() || '执行', due, remind: new Date(Date.parse(due) - 18e5).toISOString(), main: true});
-    // 时间线校正：只留一个主步骤，钉在 due；前面的步骤不晚于它，后面的至少晚 1 小时
-    const dueMs = Date.parse(due), mi = steps.findIndex(s => s.main), H = 36e5;
-    steps.forEach((s, i) => {
-      if (i !== mi) s.main = false;
-      let ms = Date.parse(s.due);
-      if (i === mi) ms = dueMs;
-      else if (i < mi) ms = Math.max(Math.min(ms, dueMs - (mi - i) * .25 * H), Math.min(nowMs + 5 * 6e4, dueMs - 6e4));
-      else ms = Math.max(ms, dueMs + H);
-      s.due = new Date(ms).toISOString();
-      s.remind = new Date(i === mi ? ms - 18e5 : ms).toISOString();
-    });
+    // 复杂任务：子任务各自校正时间线，步骤带 sub 拍平；主任务 due = 最晚的子任务
+    const subs = (Array.isArray(t.subs) ? t.subs : []).filter(u => u && String(u.title || '').trim());
+    let due = iso(t.due, nowMs + 864e5), steps;
+    if (subs.length >= 2) {
+      steps = subs.flatMap(u => { const ud = iso(u.due, due), title = String(u.title).trim().slice(0, 30);
+        return fixSteps(u.steps, ud, title, nowMs).map(s => ({...s, sub: title})); });
+      due = new Date(Math.max(...subs.map(u => Date.parse(iso(u.due, due))))).toISOString();
+    } else {
+      const only = subs[0] || t;
+      steps = fixSteps((Array.isArray(t.steps) && t.steps.length) ? t.steps : only.steps, due, String(t.title || only.title || ''), nowMs);
+    }
     steps.sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
     const spans = t.spans || {};
     const sub = a => arr(a).filter(x => text.includes(x));        // 只保留真是原文子串的，避免高亮错位
     return {
       title: String(t.title || '').trim().slice(0, 30) || text.slice(0, 16),
-      domain: DOMAINS.includes(t.domain) ? t.domain : 'MISC',
-      people: arr(t.people), place: String(t.place || '').trim(), prep: arr(t.prep),
+      domain: domainOf(t, subs),
+      people: arr(t.people), place: (Array.isArray(t.place) ? arr(t.place)[0] || '' : String(t.place || '')).trim(), prep: arr(t.prep),
       due, timeFound: t.time_found !== false, steps,
       spans: {people: sub(spans.people), time: sub(spans.time), place: sub(spans.place), prep: sub(spans.prep)},
       raw: String(t.raw || text)
     };
   });
   if (!tasks.length) throw new Error('模型没有返回任务');
+  // 模型偶尔不听话拆成多个 task：App 端会把它们并成一个主任务的子任务
   return tasks;
 }
 
@@ -190,6 +232,23 @@ async function release(req, q){
   return meta;
 }
 
+/* ---------- 服务端自更新：电脑端 PUT 新的 server.js → 语法检查 → 备份旧版 → 替换 → 退出由 systemd 拉起 ---------- */
+async function serverRelease(req){
+  if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
+  const code = await readRaw(req, 1024 * 1024);
+  if (code.length < 1000 || !code.toString('utf8').includes('星环中台')) throw Object.assign(new Error('上传的不是 server.js'), {status: 400});
+  const me = __filename, next = me.replace(/\.js$/, '') + '.next.js';   // node --check 只认 .js 结尾
+  fs.writeFileSync(next, code);
+  try { require('child_process').execFileSync(process.execPath, ['--check', next], {stdio: 'pipe'}); }
+  catch (e) { fs.unlinkSync(next); throw Object.assign(new Error('语法检查没通过：' + String(e.stderr || e.message).slice(0, 300)), {status: 400}); }
+  fs.copyFileSync(me, me + '.bak');                     // 出问题可以在服务器上 mv server.js.bak server.js 回退
+  fs.renameSync(next, me);
+  const sha256 = crypto.createHash('sha256').update(code).digest('hex');
+  console.log(`[server-release] ${code.length}B sha256=${sha256.slice(0, 12)}，即将重启`);
+  setTimeout(() => process.exit(0), 300);               // systemd Restart=always 会用新代码拉起
+  return {ok: true, size: code.length, sha256};
+}
+
 http.createServer(async (req, res) => {
   const [url, qs] = req.url.split('?');
   if (req.method === 'OPTIONS') return send(res, 204, {});
@@ -198,7 +257,11 @@ http.createServer(async (req, res) => {
     try { return send(res, 200, await release(req, new URLSearchParams(qs || ''))); }
     catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
-  if (url === '/api/health') return send(res, 200, {ok: true, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN, cores: CORES.map(c => ({name: c.name, model: c.model}))});
+  if (url === '/api/server-release' && req.method === 'PUT') {
+    try { return send(res, 200, await serverRelease(req)); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/health') return send(res, 200, {ok: true, rev: REV, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN, cores: CORES.map(c => ({name: c.name, model: c.model}))});
   if (url === '/api/parse' && req.method === 'POST') {
     if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN) return send(res, 401, {error: '口令不对'});
     try {

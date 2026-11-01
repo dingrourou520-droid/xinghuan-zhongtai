@@ -1,6 +1,6 @@
 {
   "name": "nexus-ring",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "星环中台：个人任务中台安卓 App",
   "scripts": {

@@ -23,6 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 扫配对码：nexusring://pair?t=口令，自动填口令 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nexusring" android:host="pair" />
+            </intent-filter>
+
         </activity>
 
         <!-- 后台悬浮球：前台服务保活 -->

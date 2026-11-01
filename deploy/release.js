@@ -43,7 +43,8 @@ console.log(`    ${(fs.statSync(apk).size / 1048576).toFixed(1)} MB → ${out}`)
 const bundled = path.join(__dirname, 'bundle/site/nexus');
 if (fs.existsSync(bundled)) {
   fs.copyFileSync(apk, path.join(bundled, 'nexus-ring.apk'));
-  fs.writeFileSync(path.join(bundled, 'version.json'), JSON.stringify({version, code, size: fs.statSync(apk).size, date: new Date().toISOString().slice(0, 10), notes, url: 'nexus-ring.apk'}));
+  const buf = fs.readFileSync(apk), sha256 = require('crypto').createHash('sha256').update(buf).digest('hex');
+  fs.writeFileSync(path.join(bundled, 'version.json'), JSON.stringify({version, code, size: buf.length, sha256, date: new Date().toISOString().slice(0, 10), notes, url: 'nexus-ring.apk'}));
 }
 
 // 4. 上传

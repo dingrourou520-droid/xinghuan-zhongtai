@@ -223,6 +223,13 @@ textarea:focus{border-color:var(--cyan)}
 .dhead h2{flex:1;font:500 18px var(--cjk);letter-spacing:0;margin:0}
 .ring-pct{width:54px;height:54px;flex:none}
 .wf{margin-top:14px}
+/* 子任务分组头：主任务下挂的每一块 */
+.subh{display:flex;align-items:center;gap:8px;margin:12px 0 4px;padding:6px 8px;border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(255,255,255,.05),transparent)}
+.subh:first-child{margin-top:4px}
+.subh i{font:10px var(--mono);font-style:normal;color:var(--c);letter-spacing:.1em}
+.subh i::before{content:"SUB·"}
+.subh b{flex:1;font-size:13px;font-weight:600}
+.subh span{font:11px var(--mono);color:var(--dim)}
 .wstep{display:flex;gap:12px;position:relative;padding-bottom:14px}
 .wstep::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:rgba(255,255,255,.08)}
 .wstep.done::before{background:var(--c);box-shadow:0 0 6px var(--c)}
@@ -372,7 +379,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="grab"></div>
   <h2>SETTINGS · 设置</h2>
   <div class="field"><label>云端服务地址</label><input id="apiUrl" placeholder="https://你的域名  或  http://电脑局域网IP:8787" inputmode="url"></div>
-  <div class="field"><label>访问口令（和服务器 .env 里的 APP_TOKEN 一致）</label><input id="apiTok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"><small id="tokHint" class="tokhint"></small></div>
+  <div class="field"><label>访问口令（用手机扫电脑上的配对码自动填入，或长按输入框粘贴）</label><input id="apiTok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"><small id="tokHint" class="tokhint"></small></div>
   <div class="cap-row"><button class="btn" id="btnTest">测试连接</button><span class="cap-hint" id="testHint">双核：A = glm-4-plus 主力，B = glm-4-flash 兜底；都连不上时用本地规则</span></div>
   <div class="field"><label>后台悬浮球与提醒</label></div>
   <div class="cap-row" style="flex-wrap:wrap;margin-top:0"><button class="btn" id="btnOverlay">悬浮窗权限</button><button class="btn" id="btnBattery">电池白名单</button><button class="btn" id="btnNotify">通知权限</button><button class="btn" id="btnBubble">悬浮球：开</button></div>
@@ -457,14 +464,15 @@ const localISO = (d = new Date()) => {                   // 带本地时区偏�
   const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-';
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.abs(o) / 60 | 0)}:${pad(Math.abs(o) % 60)}`;
 };
-const cleanTok = v => String(v || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\s​-‍﻿　]/g, '');
+const cleanTok = v => { const m = String(v || '').match(/[?&#]t=([0-9a-zA-Z]+)/); return m ? m[1] : cleanTokRaw(v); };   // 粘贴整条配对链接也认
+const cleanTokRaw = v => String(v || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\s​-‍﻿　]/g, '');
 const token = () => cleanTok(store.get('nexus.token', ''));
 const WK = '日一二三四五六';
-function fmtWhen(ts){
-  const d = new Date(ts), n = new Date(), d0 = new Date(n).setHours(0,0,0,0), diff = Math.floor((new Date(ts).setHours(0,0,0,0) - d0) / DAY);
-  const day = diff === 0 ? '今天' : diff === 1 ? '明天' : diff === 2 ? '后天' : diff === -1 ? '昨天' : `${d.getMonth()+1}/${d.getDate()} 周${WK[d.getDay()]}`;
-  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+/* 时间一律写具体日期：2026年12月6日 14:15 */
+const fmtDay = ts => { const d = new Date(ts); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+const fmtHM = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtWhen = ts => `${fmtDay(ts)} ${fmtHM(ts)}`;
+const fmtShort = ts => { const d = new Date(ts); return `${d.getMonth() + 1}月${d.getDate()}日 ${fmtHM(ts)}`; };   // 星环文字带、时间轴这种窄位置
 function fmtLeft(ms){
   const neg = ms < 0; ms = Math.abs(ms);
   const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / H), m = Math.floor(ms % H / MIN), s = Math.floor(ms % MIN / 1000);
@@ -570,8 +578,11 @@ function buildSteps(t, base){
   const fu = new Date(t.due + DAY); fu.setHours(10, 0, 0, 0);
   steps.push({t: DOM[DI[t.domain]].follow, due: +fu});
   steps.sort((a, b) => a.due - b.due);
-  return steps.map(s => ({...s, done: false, remind: s.main ? s.due - 30 * MIN : s.due, notified: false}));
+  return steps.map(s => ({...s, done: false, remind: remindAt(s), notified: false}));
 }
+/* 提醒时间：主步骤（截止点）提前 1 小时进通知栏，其它步骤到点提醒 */
+const LEAD = H;
+const remindAt = s => s.main ? s.due - LEAD : s.due;
 
 /* 一段杂乱的话 → 多个任务：按句号/另外/还有切开，「带上…」这类补充并到上一条 */
 function localParse(text, base = Date.now()){
@@ -582,17 +593,43 @@ function localParse(text, base = Date.now()){
     else groups.push(p);
   }
   const tasks = groups.map(g => { const t = parseClause(g, base); t.raw = g; t.steps = buildSteps(t, base); return t; });
-  return {tasks};
+  return {tasks: [asOneTask(tasks, text)]};
+}
+
+/* 一次录入 = 一个主任务。拆出多块时，每块作为子任务挂在主任务下：步骤带 sub = 子任务名，界面按子任务分组 */
+function asOneTask(list, text){
+  if (list.length <= 1) return list[0];
+  const cnt = {}; list.forEach(t => cnt[t.domain] = (cnt[t.domain] || 0) + 1);
+  const steps = list.flatMap(t => t.steps.map(s => ({...s, sub: s.sub || t.title})));
+  steps.sort((a, b) => a.due - b.due);
+  return {
+    title: `${list[0].title} 等 ${list.length} 项`, domain: Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0],
+    people: uniq(list.flatMap(t => t.people)), place: uniq(list.map(t => t.place))[0] || '', prep: uniq(list.flatMap(t => t.prep)),
+    due: Math.max(...list.map(t => t.due)), timeFound: list.some(t => t.timeFound !== false), steps,
+    spans: ['people', 'time', 'place', 'prep'].reduce((o, k) => (o[k] = uniq(list.flatMap(t => (t.spans && t.spans[k]) || [])), o), {}), raw: text
+  };
+}
+const subsOf = t => uniq(t.steps.map(s => s.sub || ''));             // [''] = 没有子任务
+/* 步骤列表按子任务分组：row(s, i, n) 渲染单步，i 是在 t.steps 里的下标，n 是组内序号 */
+function groupSteps(t, row){
+  const subs = subsOf(t);
+  if (subs.length === 1 && !subs[0]) return t.steps.map((s, i) => row(s, i, i + 1)).join('');
+  return subs.map((name, k) => { const idx = t.steps.map((s, i) => (s.sub || '') === name ? i : -1).filter(i => i >= 0);
+    const done = idx.filter(i => t.steps[i].done).length;
+    return `<div class="subh"><i>${k + 1}</i><b>${esc(name || '其它')}</b><span>${done}/${idx.length}</span></div>${idx.map((i, n) => row(t.steps[i], i, n + 1)).join('')}`; }).join('');
 }
 
 /* 云端双核解析；超时 / 断网 / 口令错时退回本地规则，保证随时能记 */
 async function parseInput(text, onStage){
   try {
     onStage && onStage(`连接云端 · 核心 A glm-4-plus`);
-    const r = await fetch(server() + '/api/parse', {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined,
+    const r = await fetch(server() + '/api/parse', {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined,
       headers: {'Content-Type': 'application/json', 'X-App-Token': token()}, body: JSON.stringify({text, now: localISO()})});
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j && Array.isArray(j.tasks) && j.tasks.length) { j.via = `核心 ${j.core} · ${j.model} · ${(j.ms / 1000).toFixed(1)}s`; return normalize(j, text); }
+    if (r.ok && j && Array.isArray(j.tasks) && j.tasks.length) {
+      j.via = `核心 ${j.core} · ${j.model} · ${(j.ms / 1000).toFixed(1)}s`;
+      normalize(j, text); j.tasks = [asOneTask(j.tasks, text)]; return j;
+    }
     throw new Error(j.error || 'HTTP ' + r.status);
   } catch(e) {
     console.warn('云端解析失败，改用本地规则', e);
@@ -609,14 +646,16 @@ function normalize(j, text){
     t.due = t.due ? +new Date(t.due) : base + DAY;
     t.raw = t.raw || text;
     t.spans = t.spans || {people: t.people, time: [], place: t.place ? [t.place] : [], prep: t.prep};
-    t.steps = (t.steps && t.steps.length ? t.steps.map(s => ({t: s.t || s.title, due: s.due ? +new Date(s.due) : t.due, main: !!s.main}))
-      : buildSteps(t, base)).map(s => ({...s, done: false, remind: s.remind ? +new Date(s.remind) : s.due, notified: false}));
+    t.steps = (t.steps && t.steps.length ? t.steps.map(s => ({t: s.t || s.title, due: s.due ? +new Date(s.due) : t.due, main: !!s.main, ...(s.sub ? {sub: String(s.sub)} : {})}))
+      : buildSteps(t, base)).map(s => ({...s, done: false, remind: remindAt(s), notified: false}));
   });
   return j;
 }
 
 /* ================= 3. 数据 ================= */
 let tasks = store.get('nexus.tasks.v1', null);
+// 旧版主步骤是提前 30 分钟提醒：统一改成提前 1 小时
+if (tasks) tasks.forEach(t => t.steps.forEach(s => { if (s.main && !s.done && s.remind !== remindAt(s)) { s.remind = remindAt(s); if (s.remind > Date.now()) s.notified = false; } }));
 let selId = null, filter = null;
 const SAMPLES = [
   '明天下午3点去3号楼和张工对接消防验收，带上竣工图纸和消防检测报告',
@@ -667,7 +706,7 @@ function insights(){
   }
   by(t => t.people, (v, ts) => `${v} 同时牵涉 ${ts.length} 件事 → 一次沟通全部说完`, '同人');
   by(t => t.place, (v, ts) => `都在「${v}」→ 顺路合并，跑一趟`, '同地');
-  by(t => new Date(nextStep(t).due).toDateString(), (v, ts) => `${fmtWhen(nextStep(ts[0]).due).split(' ')[0]} 有 ${ts.length} 个节点，跨 ${uniq(ts.map(t => t.domain)).length} 条线 → 注意排时间`, '同日');
+  by(t => new Date(nextStep(t).due).toDateString(), (v, ts) => `${fmtDay(nextStep(ts[0]).due)} 有 ${ts.length} 个节点，跨 ${uniq(ts.map(t => t.domain)).length} 条线 → 注意排时间`, '同日');
   return out.filter(x => x.kind !== '同日' || uniq(x.ts.map(t => t.domain)).length > 1);
 }
 
@@ -912,7 +951,7 @@ function ringData(){
     buckets,
     links: insCache.filter(x => x.kind === '同人' || x.kind === '同地').flatMap(x => x.ts.slice(1).map((t, i) => [DI[x.ts[i].domain], DI[t.domain], x.ts[i].id, t.id])).filter(l => tid.has(l[2]) && tid.has(l[3])),
     filter, selId,
-    upcoming: steps.slice(0, 14).map(o => `${fmtWhen(o.s.due).replace('今天 ', '')} ${DOM[DI[o.t.domain]].k} ${o.s.t}`),
+    upcoming: steps.slice(0, 14).map(o => `${fmtShort(o.s.due)} ${DOM[DI[o.t.domain]].k} ${o.s.t}`),
     counts: DOM.map(d => L.filter(t => t.domain === d.k).length),
     done: DOM.map(d => tasks.filter(t => t.domain === d.k && isDone(t)).length),
     today: steps.filter(o => o.s.due < new Date().setHours(24, 0, 0, 0)).length
@@ -926,7 +965,7 @@ function renderNext(){
   el.style.setProperty('--c', col);
   el.innerHTML = `<div class="lbl"><span>DUE · ${fmtWhen(o.s.due)}</span><span>${o.t.place ? esc(o.t.place) : ""}</span></div>
     <h3><span class="dtag" style="--c:${col}">${DOM[DI[o.t.domain]].zh}</span>${esc(o.s.t)}</h3>
-    <p>所属任务：${esc(o.t.title)}${o.t.place ? ' · ' + esc(o.t.place) : ''}</p>
+    <p>所属任务：${esc(o.t.title)}${o.s.sub ? ' › ' + esc(o.s.sub) : ''}${o.t.place ? ' · ' + esc(o.t.place) : ''}</p>
     <div class="cd" id="cd" data-due="${o.s.due}">--</div>
     <div class="acts"><button class="btn pri" data-done="${o.t.id}:${o.i}">完成这一步</button><button class="btn" data-open="${o.t.id}">查看工作流</button><button class="btn" id="tryRemind">试提醒</button></div>`;
   tickCd();
@@ -944,7 +983,7 @@ function renderTl(){
   $('#pTl').innerHTML = items.length ? `<div class="tl">${items.map(o => {
     const d = new Date(o.s.due), col = DOM[DI[o.t.domain]].col, late = o.s.due < nowTs;
     return `<div class="ti${late ? ' late' : ''}" style="--c:${late ? '#ff4d5e' : col}">
-      <div class="tm">${pad(d.getHours())}:${pad(d.getMinutes())}<small>${late ? '逾期' : fmtWhen(o.s.due).split(' ')[0]}</small></div><i class="dot"></i>
+      <div class="tm">${pad(d.getHours())}:${pad(d.getMinutes())}<small>${late ? '逾期' : fmtShort(o.s.due).split(' ')[0]}</small></div><i class="dot"></i>
       <div class="bd" data-open="${o.t.id}"><b>${esc(o.s.t)}</b><span><i class="dtag" style="--c:${col};font-style:normal">${DOM[DI[o.t.domain]].zh}</i>${esc(o.t.title)}</span></div>
       <button class="chk" data-done="${o.t.id}:${o.i}" aria-label="完成">${CHECK}</button></div>`; }).join('')}</div>` : '<div class="empty">未来 24 小时没有节点，好好喘口气</div>';
 }
@@ -957,7 +996,7 @@ function renderAllTasks(){
     ${DOM.map((d, i) => `<button class="fchip${filter === i ? ' on' : ''}" style="--c:${d.col}" data-df="${i}">${d.zh}</button>`).join('')}</div>` +
     (L.length ? L.map(t => { const col = DOM[DI[t.domain]].col, ns = nextStep(t);
       return `<div class="card" style="--c:${col}" data-open="${t.id}"><h4>${esc(t.title)}</h4><span class="pct">${Math.round(pct(t) * 100)}%</span>
-      <div class="meta">${DOM[DI[t.domain]].zh}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
+      <div class="meta">${DOM[DI[t.domain]].zh}${subsOf(t)[0] ? ` · ${subsOf(t).length} 个子任务` : ''}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
       <div class="meta">${ns ? `下一步：${esc(ns.t)} · ${fmtWhen(ns.due)}` : '已完成'}</div>
       <div class="steps-mini">${t.steps.map(s => `<i class="${s.done ? 'd' : ''}"></i>`).join('')}</div></div>`; }).join('') : '<div class="empty">这里还没有任务</div>');
 }
@@ -985,9 +1024,9 @@ function openDetail(id){
       <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
-    <div class="wf" style="--c:${col}">${t.steps.map((s, i) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
-      <div class="nd">${s.done ? '✓' : i + 1}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 提前30分钟提醒' : ''}</small></div>
-      <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`).join('')}</div>
+    <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
+      <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
+      <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`)}</div>
     <div class="dacts"><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
     <div class="quote">原话：${esc(t.raw || '')}</div>`;
   openSheet('#sDet');
@@ -1102,7 +1141,7 @@ async function runParse(text, done){
   $('#pzRaw').innerHTML = html + esc(text.slice(p));
   const ms = $$('#pzRaw mark');
   for (const m of ms) { m.classList.add('on'); await wait(reduce ? 0 : 160); }
-  $('#pzS').textContent = `拆出 ${res.tasks.length} 个任务，生成工作流…`;
+  { const n = subsOf(res.tasks[0])[0] ? subsOf(res.tasks[0]).length : 0; $('#pzS').textContent = n ? `整理成 1 个主任务 · ${n} 个子任务，生成工作流…` : '整理成 1 个任务，生成工作流…'; }
   $('#pzTasks').innerHTML = res.tasks.map((t, ti) => { const col = DOM[DI[t.domain]].col;
     return `<div class="ptask" style="--c:${col}"><div class="ph"><input value="${esc(t.title)}" data-ti="${ti}" aria-label="任务标题">
       <select data-dom="${ti}">${DOM.map(d => `<option value="${d.k}"${d.k === t.domain ? ' selected' : ''}>${d.zh}</option>`).join('')}</select></div>
@@ -1111,7 +1150,7 @@ async function runParse(text, done){
         <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
         <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
         <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
-      <div class="flow"><div class="fl">WORKFLOW · ${t.steps.length} 步 · 自动排提醒</div>${t.steps.map((s, i) => `<div class="fstep"><i>${i + 1}</i><div>${esc(s.t)}<small>${fmtWhen(s.due)}</small></div></div>`).join('')}</div></div>`; }).join('');
+      <div class="flow"><div class="fl">WORKFLOW · ${subsOf(t)[0] ? `${subsOf(t).length} 个子任务 · ` : ''}${t.steps.length} 步 · 自动排提醒</div>${groupSteps(t, (s, i, n) => `<div class="fstep"><i>${n}</i><div>${esc(s.t)}<small>${fmtWhen(s.due)}</small></div></div>`)}</div></div>`; }).join('');
   for (const c of $$('.ptask')) { c.classList.add('on'); await wait(reduce ? 0 : 220); for (const s of c.querySelectorAll('.fstep')) { s.classList.add('on'); await wait(reduce ? 0 : 110); } }
   $('#scan').classList.add('ok'); $('#pzT').textContent = 'READY · 请确认'; $('#pzS').textContent = `${res.via || ''} · 标题和归属可直接改`;
   $('#pzActs').style.display = 'flex';
@@ -1138,8 +1177,9 @@ $('#pzBack').onclick = () => { $('#parse').classList.remove('on'); if (homeOn) s
 $('#pzOk').onclick = () => {
   $$('[data-ti]').forEach(inp => pending.tasks[+inp.dataset.ti].title = inp.value.trim() || pending.tasks[+inp.dataset.ti].title);
   $$('[data-dom]').forEach(s => pending.tasks[+s.dataset.dom].domain = s.value);
-  pending.tasks.forEach(t => { const m = t.steps.find(s => s.main); if (m) m.t = t.title; addTask(t); });
-  flash(`已生成 ${pending.tasks.length} 个任务，提醒已排好`);
+  pending.tasks.forEach(t => { const m = t.steps.find(s => s.main); if (m && !subsOf(t)[0]) m.t = t.title; addTask(t); });
+  const t0 = pending.tasks[0], ns = subsOf(t0)[0] ? subsOf(t0).length : 0;
+  flash(`已生成任务${ns ? `（含 ${ns} 个子任务）` : ''}，提醒已排好`);
   $('#parse').classList.remove('on'); if (afterOk) afterOk(); pending = null;
   renderAll();
   if (homeOn) $('#bubble').classList.add('ping'), setTimeout(() => $('#bubble').classList.remove('ping'), 1600);
@@ -1151,7 +1191,7 @@ let toastT = 0;
 function remind(t, s){
   const col = DOM[DI[t.domain]].col, el = $('#toast');
   el.style.setProperty('--c', col);
-  el.innerHTML = `<div class="ic">${new Date(s.due).getHours()}:${pad(new Date(s.due).getMinutes())}</div><div style="flex:1;min-width:0"><b>${esc(s.t)}</b><small>${DOM[DI[t.domain]].zh} · ${esc(t.title)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
+  el.innerHTML = `<div class="ic">${new Date(s.due).getHours()}:${pad(new Date(s.due).getMinutes())}</div><div style="flex:1;min-width:0"><b>${s.main ? '1 小时后截止 · ' : ''}${esc(s.t)}</b><small>${DOM[DI[t.domain]].zh} · ${esc(t.title)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
   el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 6500);
   if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
   try { if ('Notification' in window && Notification.permission === 'granted') new Notification('星环中台 · ' + s.t, {body: t.title}); } catch(e) {}
@@ -1242,7 +1282,8 @@ async function scheduleNative(){
     if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id: n.id}))});
     if (top.length) await LN.schedule({notifications: top.map(o => ({
       id: hash(o.t.id + ':' + o.i) % 2000000000 + 1,
-      title: `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`, body: `${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
+      title: o.s.main ? `1 小时后截止 · ${o.s.t}` : `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`,
+      body: `${o.s.main ? '截止 ' : ''}${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
       schedule: {at: new Date(o.s.remind), allowWhileIdle: true}, smallIcon: 'ic_stat_ring', iconColor: '#45E6F5', channelId: 'nexus_remind',
       extra: {taskId: o.t.id}}))});
   } catch(e) { schedSig = ''; console.warn('系统提醒排程失败', e); }
@@ -1363,15 +1404,27 @@ async function refreshPerm(){
 $('#btnSet').onclick = () => { $('#apiUrl').value = server(); $('#apiTok').value = token(); tokHint(); openSheet('#sSet'); refreshPerm(); };
 function tokHint(){
   const raw = $('#apiTok').value, v = cleanTok(raw), el = $('#tokHint');
-  const fixed = raw.replace(/s/g, '') !== v ? ' · 已把全角字符转成半角' : '';
-  el.textContent = v ? `已输入 ${v.length} 位${fixed}` : '';
-  el.style.color = /[^0-9a-zA-Z]/.test(v) ? 'var(--amber)' : 'var(--dim)';
+  const fixed = !/[?&#]t=/.test(raw) && raw.replace(/\s/g, '') !== v ?' · 已把全角字符转成半角' : '';
+  el.textContent = v ? `已输入 ${v.length} 位${fixed}` : '还没有口令：扫配对码，或长按上面的输入框选「粘贴」';
+  el.style.color = !v || /[^0-9a-zA-Z]/.test(v) ? 'var(--amber)' : 'var(--dim)';
+}
+/* 配对：扫码打开 nexusring://pair?t=口令 → 自动存好口令，不用手输 */
+function applyPair(url){
+  const m = String(url || '').match(/^nexusring:\/\/pair\b.*?[?&#]t=([0-9a-zA-Z]+)/); if (!m) return;
+  store.set('nexus.token', m[1]);
+  if (openSheetId === '#sSet') { $('#apiTok').value = m[1]; tokHint(); }
+  flash('配对成功，口令已自动填好'); pingCore();
+}
+if (P.App) {
+  P.App.addListener('appUrlOpen', d => applyPair(d.url));
+  P.App.getLaunchUrl().then(d => d && applyPair(d.url)).catch(() => {});
 }
 $('#apiTok').oninput = tokHint;
 $('#setSave').onclick = () => { store.set('nexus.server', $('#apiUrl').value.trim()); store.set('nexus.token', cleanTok($('#apiTok').value)); closeSheet(); flash('已保存'); };
 $('#btnTest').onclick = async () => {
   const base = ($('#apiUrl').value.trim() || DEFAULT_SERVER).replace(/\/+$/, ''), h = $('#testHint');
   h.textContent = '连接中…';
+  if (!cleanTok($('#apiTok').value)) { h.textContent = '口令是空的：扫配对码，或长按输入框粘贴'; h.style.color = 'var(--amber)'; return; }
   try {
     const r = await fetch(base + '/api/health', {headers: {'X-App-Token': cleanTok($('#apiTok').value)}}), j = await r.json();
     h.textContent = !j.ok ? '服务异常' : j.auth === false ? '已连上，但口令不对' : `已连上 · ${j.cores.map(c => c.name + ' ' + c.model).join(' / ')}`;

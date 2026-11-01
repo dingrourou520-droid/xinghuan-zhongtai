@@ -9,3 +9,4 @@ app/android/local.properties
 deploy/bundle/
 deploy/nexus-deploy.tar.gz
 app/android/keystore/
+配对码.html
