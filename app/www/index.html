@@ -249,6 +249,10 @@ textarea:focus{border-color:var(--cyan)}
 .subrow.all b,.subrow.all span{color:var(--dim)}
 .subrow.more{display:block;font-size:12px;color:var(--c);border-bottom:0}
 .subrow.more::before{display:none}
+.subov{margin-top:14px;padding:10px 12px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.subov .fl{font:11px var(--mono);color:var(--c);letter-spacing:.1em;margin-bottom:2px}
+.subov .subrow{cursor:pointer}
+.subov .subrow:last-child{border-bottom:0}
 .wstep{display:flex;gap:12px;position:relative;padding-bottom:14px}
 .wstep::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:rgba(255,255,255,.08)}
 .wstep.done::before{background:var(--c);box-shadow:0 0 6px var(--c)}
@@ -405,7 +409,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="note" id="permNote">国产手机要同时打开「悬浮窗」「自启动」「后台运行 / 电池不优化」，提醒和悬浮球才不会被系统杀掉。</div>
   <div class="field"><label>版本与更新</label></div>
   <div class="cap-row" style="margin-top:0"><button class="btn" id="btnUpd">检查更新</button><span class="cap-hint" id="verHint">当前版本 —</span></div>
-  <div class="cap-row"><button class="btn" id="btnReset">重置示例数据</button></div>
+  <div class="cap-row"><button class="btn" id="btnResplitAll">AI 重新拆解进行中的任务</button><button class="btn" id="btnReset">重置示例数据</button></div>
   <button class="submit" id="setSave">保存</button>
 </div>
 
@@ -628,7 +632,7 @@ function asOneTask(list, text){
     spans: ['people', 'time', 'place', 'prep'].reduce((o, k) => (o[k] = uniq(list.flatMap(t => (t.spans && t.spans[k]) || [])), o), {}), raw: text
   };
 }
-const subsOf = t => uniq(t.steps.map(s => s.sub || ''));             // [''] = 没有子任务
+const subsOf = t => [...new Set(t.steps.map(s => s.sub || ''))];             // [''] = 没有子任务
 /* 每个子任务的概况：名称、进度、下一步 */
 const subInfo = t => subsOf(t).map(name => { const st = t.steps.filter(s => (s.sub || '') === name);
   return {name, done: st.filter(s => s.done).length, n: st.length, next: st.find(s => !s.done)}; });
@@ -697,6 +701,7 @@ function seed(){
   late.due = base - 3 * H; late.steps = buildSteps(late, base - 2 * DAY); addTask(late, true);
   save();
 }
+const isDemo = t => SAMPLES.includes(t.raw) || DEMO.includes(t.raw) || t.raw === '对接设计院出图纸变更单';
 function addTask(t, quiet){
   const o = {id: 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: t.title, domain: t.domain, people: t.people, place: t.place,
              prep: t.prep, due: t.due, steps: t.steps, raw: t.raw, created: Date.now()};
@@ -1054,10 +1059,11 @@ function openDetail(id, sub){
       <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
+    ${subsOf(t)[0] ? `<div class="subov" style="--c:${col}"><div class="fl">SUBTASKS · ${subsOf(t).length} 个子任务</div>${subInfo(t).map((u, k) => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-jump="${k}"><b>${k + 1}. ${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}</div>` : ''}
     <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
       <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
       <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
-    <div class="dacts"><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
+    <div class="dacts"><button class="btn" data-resplit="${t.id}">AI 重新拆解</button><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
     <div class="quote">原话：${esc(t.raw || '')}</div>`;
   openSheet('#sDet');
 }
@@ -1081,10 +1087,25 @@ document.addEventListener('click', e => {
   const tb = e.target.closest('.tab'); if (tb) { $$('.tab').forEach(x => x.classList.toggle('on', x === tb)); $$('.panel').forEach(p => p.classList.toggle('on', p.id === tb.dataset.p)); return; }
   const af = e.target.closest('[data-af]'); if (af) { allFilter = af.dataset.af; renderAllTasks(); return; }
   const df = e.target.closest('[data-df]'); if (df) { filter = filter === +df.dataset.df ? null : +df.dataset.df; renderAll(); return; }
+  const jp = e.target.closest('[data-jump]'); if (jp) { const g = $('#detBody .subg')[+jp.dataset.jump]; if (g) { g.classList.add('open'); g.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
+  const rs = e.target.closest('[data-resplit]'); if (rs) { resplit(rs.dataset.resplit); return; }
   const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
   if (e.target.id === 'tryRemind') { const o = allSteps()[0]; if (o) setTimeout(() => remind(o.t, o.s), 3000); flash('3 秒后弹出提醒（正式版走系统推送）'); }
 });
+async function resplit(id, quiet){
+  const t = tasks.find(x => x.id === id); if (!t) return false;
+  if (!quiet) flash('AI 正在重新拆解…');
+  const res = await parseInput(t.raw || t.title), n = asOneTask(res.tasks, t.raw || t.title);
+  if (/本地规则/.test(res.via || '') && !quiet) { flash('云端没连上，没有改动（' + res.via.replace(/^本地规则/, '') + '）'); return false; }
+  const doneTxt = new Set(t.steps.filter(s => s.done).map(s => s.t));
+  Object.assign(t, {title: n.title, domain: n.domain, people: n.people, place: n.place, prep: n.prep, due: n.due,
+    steps: n.steps.map(s => ({...s, done: doneTxt.has(s.t)}))});
+  delete t.doneAt;
+  save();
+  if (!quiet) { renderAll(); openDetail(t.id); const k = subsOf(t)[0] ? subsOf(t).length : 0; flash(k ? `已拆成 ${k} 个子任务` : 'AI 判断这是简单任务，按步骤处理即可'); }
+  return true;
+}
 function toggleStep(id, i){
   const t = tasks.find(x => x.id === id); if (!t) return;
   t.steps[i].done = !t.steps[i].done;
@@ -1495,6 +1516,14 @@ $('#btnTest').onclick = async () => {
     h.style.color = j.ok && j.auth !== false ? 'var(--green)' : 'var(--amber)';
   } catch(e) { h.textContent = '连不上：' + (e.message || e); h.style.color = 'var(--red)'; }
 };
+$('#btnResplitAll').onclick = async () => {
+  const L = live().filter(t => !subsOf(t)[0] && !isDemo(t));          // 示例数据不动
+  if (!L.length) return flash('进行中的任务都已经拆好了');
+  if (!await askConfirm(`重新拆解 ${L.length} 个进行中的任务？`, {text: 'AI 会按原话重新判断：复杂的拆成子任务，简单的保持步骤。已勾选完成的同名步骤会保留。', ok: '开始拆解'})) return;
+  closeSheet(); let ok = 0;
+  for (let i = 0; i < L.length; i++) { flash(`AI 重新拆解中 ${i + 1}/${L.length}…`); if (await resplit(L[i].id, true)) ok++; }
+  renderAll(); flash(`完成：${ok}/${L.length} 个任务已重新拆解${L.some(t => subsOf(t)[0]) ? `，其中 ${L.filter(t => subsOf(t)[0]).length} 个拆成了子任务` : ''}`);
+};
 $('#btnReset').onclick = async () => { if (await askConfirm('清空当前任务并恢复示例数据？', {text: '你记录的所有任务都会被清空，无法恢复。', ok: '确认清空', danger: true})) { seed(); closeSheet(); renderAll(); } };
 $('#btnOverlay').onclick = () => NATIVE ? P.FloatBubble.requestOverlay() : onlyApp();
 $('#btnBattery').onclick = () => NATIVE ? P.FloatBubble.requestBattery() : onlyApp();
@@ -1536,6 +1565,13 @@ async function pingCore(){
   } catch(e) { el.className = 'status off'; el.lastChild.textContent = 'LOCAL'; }
 }
 pingCore(); setInterval(pingCore, 60000);
+/* 升级后问一次：之前没拆子任务的进行中任务，要不要让 AI 重新拆（真实任务才问，示例数据不问） */
+setTimeout(() => {
+  if (store.get('nexus.resplitAsked', false) || !token()) return;
+  store.set('nexus.resplitAsked', true);
+  const n = live().filter(t => !subsOf(t)[0] && !isDemo(t)).length;
+  if (n) $('#btnResplitAll').onclick();
+}, 4000);
 if (use3D) setInterval(() => { $('#ringFps').textContent = `${Ring3D.fps} FPS · WEBGL`; }, 2000);
 setInterval(() => { checkReminders(); }, 10000);
 setInterval(renderAll, 60000);
