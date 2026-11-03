@@ -84,4 +84,11 @@ public class FloatBubblePlugin extends Plugin {
         e.apply();
         call.resolve();
     }
+
+    /** 前端把接下来的提醒列表全量交给原生排精确闹钟：[{id, at, title, body, taskId}]，到点底部弹卡片 + 通知 */
+    @PluginMethod public void setReminders(PluginCall call) {
+        String list = call.hasOption("list") && call.getArray("list") != null ? call.getArray("list").toString() : "[]";
+        Reminders.set(getContext(), list);
+        call.resolve();
+    }
 }

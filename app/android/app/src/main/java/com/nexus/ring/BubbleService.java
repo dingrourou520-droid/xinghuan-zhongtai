@@ -47,7 +47,13 @@ public class BubbleService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         SharedPreferences p = FloatBubblePlugin.prefs(this);
         Notification n = buildNotification(p.getString("next", ""), p.getInt("badge", 0));
-        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (Build.VERSION.SDK_INT >= 34) {
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            // 悬浮球小窗里的语音识别算后台用麦：必须带上 microphone 类型，否则识别服务报 ERROR_INSUFFICIENT_PERMISSIONS(9)
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            startForeground(NOTIF_ID, n, type);
+        }
         else startForeground(NOTIF_ID, n);
         if (view == null) { h.removeCallbacks(show); h.postDelayed(show, SHOW_DELAY); }
         else view.setBadge(p.getInt("badge", 0));

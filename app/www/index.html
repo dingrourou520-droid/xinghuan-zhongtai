@@ -1395,7 +1395,7 @@ $('#qpGo').onclick = () => { const v = $('#qpText').value.trim(); if (v) { hideQ
 /* 未来的提醒点全部交给系统闹钟：App 被划掉、手机锁屏也会响 */
 let schedSig = '';
 async function scheduleNative(){
-  const LN = P.LocalNotifications; if (!NATIVE || !LN) return;
+  if (!NATIVE || !P.FloatBubble) return;                  // 浏览器里没有原生桥，用页面内的提醒逻辑
   const nowTs = Date.now(), list = [];
   tasks.forEach(t => t.steps.forEach((s, i) => { if (!s.done && s.remind > nowTs) list.push({t, s, i}); }));
   list.sort((a, b) => a.s.remind - b.s.remind);
@@ -1403,14 +1403,13 @@ async function scheduleNative(){
   const sig = top.map(o => `${o.t.id}${o.i}${o.s.remind}${o.s.t}`).join('|');
   if (sig === schedSig) return; schedSig = sig;
   try {
-    const pend = await LN.getPending();
-    if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id: n.id}))});
-    if (top.length) await LN.schedule({notifications: top.map(o => ({
+    /* 走原生精确闹钟：到点屏幕底部弹卡片 + 状态栏通知兜底（点开直达任务），重启后自动重排 */
+    await P.FloatBubble.setReminders({list: top.map(o => ({
       id: hash(o.t.id + ':' + o.i) % 2000000000 + 1,
+      at: o.s.remind,
       title: o.s.main ? `1 小时后截止 · ${o.s.t}` : `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`,
       body: `${o.s.main ? '截止 ' : ''}${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
-      schedule: {at: new Date(o.s.remind), allowWhileIdle: true}, smallIcon: 'ic_stat_ring', iconColor: '#45E6F5', channelId: 'nexus_remind',
-      extra: {taskId: o.t.id}}))});
+      taskId: o.t.id}))});
   } catch(e) { schedSig = ''; console.warn('系统提醒排程失败', e); }
 }
 function syncBubble(){
@@ -1448,10 +1447,16 @@ async function initNative(){
   if (LN) try {
     await LN.createChannel({id: 'nexus_remind', name: '任务提醒', description: '工作流节点到点提醒', importance: 5, visibility: 1, vibration: true});
     if ((await LN.checkPermissions()).display !== 'granted') await LN.requestPermissions();
+    /* 提醒已改走原生闹钟：把旧版本用插件排的都撤掉，避免双份提醒 */
+    try { const pend = await LN.getPending(); if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id: n.id}))}); } catch(e) {}
     LN.addListener('localNotificationActionPerformed', a => { const id = a.notification && a.notification.extra && a.notification.extra.taskId; if (id) openDetail(id); });
   } catch(e) { console.warn(e); }
   if (P.FloatBubble) {
-    P.FloatBubble.addListener('action', d => openCapture(d.action === 'voice'));
+    P.FloatBubble.addListener('action', d => {
+      const a = String(d.action || '');
+      if (a.startsWith('openTask:')) { const id = a.slice(9); if (id) openDetail(id); }   // 提醒卡片 / 通知点进来直达任务
+      else openCapture(a === 'voice');
+    });
     P.FloatBubble.addListener('inbox', importInbox);
     importInbox();
     try {
