@@ -30,6 +30,20 @@ public class FloatBubblePlugin extends Plugin {
         inst.notifyListeners("action", o, true);
     }
 
+    /** 后台随手记有新结果：让前端（还活着的话）马上导入，提醒立刻排上 */
+    static void inboxChanged() {
+        if (inst == null) return;
+        inst.notifyListeners("inbox", new JSObject(), true);
+    }
+
+    /** 前端取走收件箱：[{text, at, result?}] */
+    @PluginMethod public void takeInbox(PluginCall call) {
+        JSObject r = new JSObject();
+        try { r.put("items", new com.getcapacitor.JSArray(Inbox.take(getContext()).toString())); }
+        catch (Exception e) { r.put("items", new com.getcapacitor.JSArray()); }
+        call.resolve(r);
+    }
+
     static boolean enabled(Context c) { return prefs(c).getBoolean("enabled", true) && Settings.canDrawOverlays(c); }
 
     @PluginMethod public void status(PluginCall call) {
@@ -59,12 +73,14 @@ public class FloatBubblePlugin extends Plugin {
         call.resolve();
     }
 
-    /** 前端每次刷新数据都调一下：{enabled, badge, next} */
+    /** 前端每次刷新数据都调一下：{enabled, badge, next, server, token}（后两个给后台随手记调云端用） */
     @PluginMethod public void configure(PluginCall call) {
         SharedPreferences.Editor e = prefs(getContext()).edit();
         if (call.hasOption("enabled")) e.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled")));
         if (call.hasOption("badge")) e.putInt("badge", call.getInt("badge", 0));
         if (call.hasOption("next")) e.putString("next", call.getString("next", ""));
+        if (call.hasOption("server")) e.putString("server", call.getString("server", ""));
+        if (call.hasOption("token")) e.putString("token", call.getString("token", ""));
         e.apply();
         call.resolve();
     }

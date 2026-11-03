@@ -224,12 +224,31 @@ textarea:focus{border-color:var(--cyan)}
 .ring-pct{width:54px;height:54px;flex:none}
 .wf{margin-top:14px}
 /* 子任务分组头：主任务下挂的每一块 */
-.subh{display:flex;align-items:center;gap:8px;margin:12px 0 4px;padding:6px 8px;border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(255,255,255,.05),transparent)}
+.subg .subb{display:none}
+.subg.open .subb{display:block}
+.subh{cursor:pointer;display:flex;align-items:center;gap:8px;margin:12px 0 4px;padding:6px 8px;border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(255,255,255,.05),transparent)}
 .subh:first-child{margin-top:4px}
 .subh i{font:10px var(--mono);font-style:normal;color:var(--c);letter-spacing:.1em}
 .subh i::before{content:"SUB·"}
 .subh b{flex:1;font-size:13px;font-weight:600}
 .subh span{font:11px var(--mono);color:var(--dim)}
+.subh em{width:7px;height:7px;border-right:1px solid var(--dim);border-bottom:1px solid var(--dim);transform:rotate(-45deg);transition:transform .2s;margin:0 2px 0 4px}
+.subg.open .subh em{transform:rotate(45deg)}
+.subg.all .subh b{color:var(--dim)}
+/* 列表里的主任务：点一下展开子任务 */
+.card.has-sub{cursor:pointer}
+.subtog{margin-top:8px;font:11px var(--mono);color:var(--c);letter-spacing:.06em}
+.subtog::after{content:"";display:inline-block;width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin:0 0 3px 8px;transition:transform .2s}
+.card.ex .subtog::after{transform:rotate(-135deg);margin-bottom:-1px}
+.sublist{margin-top:8px;border-top:1px dashed var(--line)}
+.subrow{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 0 8px 12px;border-bottom:1px solid rgba(255,255,255,.04);position:relative}
+.subrow::before{content:"";position:absolute;left:2px;top:14px;width:5px;height:5px;border-radius:50%;background:var(--c)}
+.subrow b{font-size:13px;font-weight:500}
+.subrow span{font:11px var(--mono);color:var(--c)}
+.subrow small{grid-column:1/-1;font-size:11px;color:var(--dim)}
+.subrow.all b,.subrow.all span{color:var(--dim)}
+.subrow.more{display:block;font-size:12px;color:var(--c);border-bottom:0}
+.subrow.more::before{display:none}
 .wstep{display:flex;gap:12px;position:relative;padding-bottom:14px}
 .wstep::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:rgba(255,255,255,.08)}
 .wstep.done::before{background:var(--c);box-shadow:0 0 6px var(--c)}
@@ -368,7 +387,7 @@ textarea:focus{border-color:var(--cyan)}
     <button class="mic" id="mic" aria-label="语音输入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <div class="cap-hint" id="micHint">点麦克风说话，识别结果会接在文字后面。可以一口气说多件事。</div>
   </div>
-  <button class="submit" id="capGo" disabled>解析并拆分 ⟶</button>
+  <button class="submit" id="capGo" disabled>确认 · 后台拆解</button>
 </div>
 
 <!-- 详情 -->
@@ -427,7 +446,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="qh"><span>QUICK · 悬浮记录</span><button id="qpX" style="color:var(--dim)">✕</button></div>
   <div class="qn" id="qpNext"></div>
   <textarea id="qpText" placeholder="说一句或打一句，提交即拆解"></textarea>
-  <div class="qrow"><button class="btn" id="qpMic">🎙 语音</button><button class="btn pri" id="qpGo">提交</button></div>
+  <div class="qrow"><button class="btn" id="qpMic">🎙 语音</button><button class="btn pri" id="qpGo">确认</button></div>
   <div class="qrow"><button class="btn" id="qpOpen">打开中台</button></div>
 </div>
 
@@ -610,13 +629,18 @@ function asOneTask(list, text){
   };
 }
 const subsOf = t => uniq(t.steps.map(s => s.sub || ''));             // [''] = 没有子任务
-/* 步骤列表按子任务分组：row(s, i, n) 渲染单步，i 是在 t.steps 里的下标，n 是组内序号 */
-function groupSteps(t, row){
+/* 每个子任务的概况：名称、进度、下一步 */
+const subInfo = t => subsOf(t).map(name => { const st = t.steps.filter(s => (s.sub || '') === name);
+  return {name, done: st.filter(s => s.done).length, n: st.length, next: st.find(s => !s.done)}; });
+/* 步骤列表按子任务分组：row(s, i, n) 渲染单步，i 是在 t.steps 里的下标，n 是组内序号；
+   isOpen(name) 决定该组默认展开还是收起（不传 = 全部展开），点组头可切换 */
+function groupSteps(t, row, isOpen){
   const subs = subsOf(t);
   if (subs.length === 1 && !subs[0]) return t.steps.map((s, i) => row(s, i, i + 1)).join('');
   return subs.map((name, k) => { const idx = t.steps.map((s, i) => (s.sub || '') === name ? i : -1).filter(i => i >= 0);
     const done = idx.filter(i => t.steps[i].done).length;
-    return `<div class="subh"><i>${k + 1}</i><b>${esc(name || '其它')}</b><span>${done}/${idx.length}</span></div>${idx.map((i, n) => row(t.steps[i], i, n + 1)).join('')}`; }).join('');
+    const open = !isOpen || isOpen(name), all = done === idx.length;
+    return `<div class="subg${open ? ' open' : ''}${all ? ' all' : ''}"><div class="subh" data-subt="1"><i>${k + 1}</i><b>${esc(name || '其它')}</b><span>${all ? '✓ ' : ''}${done}/${idx.length}</span><em></em></div><div class="subb">${idx.map((i, n) => row(t.steps[i], i, n + 1)).join('')}</div></div>`; }).join('');
 }
 
 /* 云端双核解析；超时 / 断网 / 口令错时退回本地规则，保证随时能记 */
@@ -988,17 +1012,23 @@ function renderTl(){
       <button class="chk" data-done="${o.t.id}:${o.i}" aria-label="完成">${CHECK}</button></div>`; }).join('')}</div>` : '<div class="empty">未来 24 小时没有节点，好好喘口气</div>';
 }
 let allFilter = 'live';
+const expanded = new Set();                               // 列表里展开了子任务的主任务
 function renderAllTasks(){
-  let L = tasks.filter(t => (allFilter === 'done' ? isDone(t) : !isDone(t)) && (filter == null || DI[t.domain] === filter));
-  L.sort((a, b) => (nextStep(a) || a.steps[0]).due - (nextStep(b) || b.steps[0]).due);
+  const hist = allFilter === 'done';
+  let L = tasks.filter(t => (hist ? isDone(t) : !isDone(t)) && (filter == null || DI[t.domain] === filter));
+  if (hist) L.sort((a, b) => (b.doneAt || b.due) - (a.doneAt || a.due));          // 历史任务：最近完成的在前
+  else L.sort((a, b) => (nextStep(a) || a.steps[0]).due - (nextStep(b) || b.steps[0]).due);
+  const nHist = tasks.filter(isDone).length;
   $('#nAll').textContent = live().length;
-  $('#pAll').innerHTML = `<div class="fchips"><button class="fchip${allFilter === 'live' ? ' on' : ''}" data-af="live">进行中</button><button class="fchip${allFilter === 'done' ? ' on' : ''}" data-af="done">已完成</button>
+  $('#pAll').innerHTML = `<div class="fchips"><button class="fchip${allFilter === 'live' ? ' on' : ''}" data-af="live">进行中</button><button class="fchip${allFilter === 'done' ? ' on' : ''}" data-af="done">历史任务${nHist ? ' ' + nHist : ''}</button>
     ${DOM.map((d, i) => `<button class="fchip${filter === i ? ' on' : ''}" style="--c:${d.col}" data-df="${i}">${d.zh}</button>`).join('')}</div>` +
-    (L.length ? L.map(t => { const col = DOM[DI[t.domain]].col, ns = nextStep(t);
-      return `<div class="card" style="--c:${col}" data-open="${t.id}"><h4>${esc(t.title)}</h4><span class="pct">${Math.round(pct(t) * 100)}%</span>
+    (L.length ? L.map(t => { const col = DOM[DI[t.domain]].col, ns = nextStep(t), hasSub = !!subsOf(t)[0], ex = hasSub && expanded.has(t.id);
+      return `<div class="card${hasSub ? ' has-sub' : ''}${ex ? ' ex' : ''}" style="--c:${col}" ${hasSub ? 'data-exp' : 'data-open'}="${t.id}"><h4>${esc(t.title)}</h4><span class="pct">${Math.round(pct(t) * 100)}%</span>
       <div class="meta">${DOM[DI[t.domain]].zh}${subsOf(t)[0] ? ` · ${subsOf(t).length} 个子任务` : ''}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
-      <div class="meta">${ns ? `下一步：${esc(ns.t)} · ${fmtWhen(ns.due)}` : '已完成'}</div>
-      <div class="steps-mini">${t.steps.map(s => `<i class="${s.done ? 'd' : ''}"></i>`).join('')}</div></div>`; }).join('') : '<div class="empty">这里还没有任务</div>');
+      <div class="meta">${ns ? `下一步：${esc(ns.t)} · ${fmtWhen(ns.due)}` : `完成于 ${fmtWhen(t.doneAt || t.due)}`}</div>
+      <div class="steps-mini">${t.steps.map(s => `<i class="${s.done ? 'd' : ''}"></i>`).join('')}</div>
+      ${hasSub ? `<div class="subtog">${ex ? '收起' : '展开'} ${subsOf(t).length} 个子任务</div>` : ''}
+      ${ex ? `<div class="sublist">${subInfo(t).map(u => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-open="${t.id}" data-sub="${esc(u.name)}"><b>${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}<div class="subrow more" data-open="${t.id}">查看完整工作流 ›</div></div>` : ''}</div>`; }).join('') : `<div class="empty">${hist ? '还没有完成的任务' : '这里还没有任务'}</div>`);
 }
 function renderIns(){
   const X = insCache = insights();
@@ -1009,7 +1039,7 @@ function renderIns(){
 }
 
 /* ================= 6. 详情：任务工作流 ================= */
-function openDetail(id){
+function openDetail(id, sub){
   const t = tasks.find(x => x.id === id); if (!t) return;
   selId = id; if (use3D) Ring3D.update(ringData());
   const col = DOM[DI[t.domain]].col, p = pct(t), nowTs = Date.now(), cur = t.steps.findIndex(s => !s.done);
@@ -1026,7 +1056,7 @@ function openDetail(id){
       <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
     <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
       <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
-      <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`)}</div>
+      <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
     <div class="dacts"><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
     <div class="quote">原话：${esc(t.raw || '')}</div>`;
   openSheet('#sDet');
@@ -1045,7 +1075,9 @@ $('#mask').onclick = () => { closeSheet(); selId = null; if (use3D) Ring3D.updat
 document.addEventListener('click', e => {
   const d = e.target.closest('[data-done]');
   if (d) { e.stopPropagation(); const [id, i] = d.dataset.done.split(':'); toggleStep(id, +i); if (d.dataset.keep) openDetail(id); return; }
-  const o = e.target.closest('[data-open]'); if (o) { openDetail(o.dataset.open); return; }
+  const o = e.target.closest('[data-open]'); if (o) { openDetail(o.dataset.open, o.dataset.sub); return; }
+  const ex = e.target.closest('[data-exp]'); if (ex) { const id = ex.dataset.exp; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderAllTasks(); return; }
+  const sh = e.target.closest('[data-subt]'); if (sh) { sh.parentElement.classList.toggle('open'); return; }
   const tb = e.target.closest('.tab'); if (tb) { $$('.tab').forEach(x => x.classList.toggle('on', x === tb)); $$('.panel').forEach(p => p.classList.toggle('on', p.id === tb.dataset.p)); return; }
   const af = e.target.closest('[data-af]'); if (af) { allFilter = af.dataset.af; renderAllTasks(); return; }
   const df = e.target.closest('[data-df]'); if (df) { filter = filter === +df.dataset.df ? null : +df.dataset.df; renderAll(); return; }
@@ -1055,10 +1087,12 @@ document.addEventListener('click', e => {
 });
 function toggleStep(id, i){
   const t = tasks.find(x => x.id === id); if (!t) return;
-  t.steps[i].done = !t.steps[i].done; save();
+  t.steps[i].done = !t.steps[i].done;
+  if (isDone(t)) t.doneAt = t.doneAt || Date.now(); else delete t.doneAt;       // 全部完成 → 归入历史任务
+  save();
   if (t.steps[i].done && use3D) Ring3D.pulse(t.id);
   if (t.steps[i].done) pulses.push({kind: 'done', t, u: .6, col: DOM[DI[t.domain]].col});
-  if (isDone(t)) flash(`「${t.title}」全部完成 ✓`);
+  if (isDone(t)) flash(`「${t.title}」全部完成，已归入历史任务`);
   renderAll();
 }
 
@@ -1109,7 +1143,19 @@ function startRec(target, btn, hint){
 }
 $('#mic').onclick = () => startRec(capText, $('#mic'), s => $('#micHint').textContent = s);
 
-$('#capGo').onclick = () => runParse(capText.value.trim(), () => { capText.value = ''; capText.oninput(); });
+/* 确认后在后台拆解：不弹整页，拆好了用提示条告诉你，点「查看」进详情 */
+async function quickAdd(text){
+  if (!text) return;
+  $('#fab').classList.add('busy');
+  flash('已交给 AI 在后台拆解…');
+  const res = await parseInput(text), t = addTask(asOneTask(res.tasks, text));
+  $('#fab').classList.remove('busy'); renderAll();
+  const n = subsOf(t)[0] ? subsOf(t).length : 0, col = DOM[DI[t.domain]].col, el = $('#toast');
+  el.style.setProperty('--c', col);
+  el.innerHTML = `<div class="ic">✓</div><div style="flex:1;min-width:0"><b>已录入：${esc(t.title)}</b><small>${n ? n + ' 个子任务 · ' : ''}${t.steps.length} 步 · 截止 ${fmtWhen(t.due)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
+  el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 6500);
+}
+$('#capGo').onclick = () => { const v = capText.value.trim(); if (!v) return; closeSheet(); capText.value = ''; capText.oninput(); quickAdd(v); };
 
 /* 解析动画：原话里的信息段逐个点亮 → 拆成任务卡 → 工作流一步步长出来 */
 let pending = null, afterOk = null;
@@ -1264,7 +1310,7 @@ function hideQp(){ $('#qp').classList.remove('on'); }
 $('#qpX').onclick = hideQp;
 $('#qpOpen').onclick = goApp;
 $('#qpMic').onclick = () => startRec($('#qpText'), $('#qpMic'), null);
-$('#qpGo').onclick = () => { const v = $('#qpText').value.trim(); if (v) runParse(v, () => $('#qpText').value = ''); };
+$('#qpGo').onclick = () => { const v = $('#qpText').value.trim(); if (v) { hideQp(); $('#qpText').value = ''; quickAdd(v); } };
 
 /* ================= 10. 原生：系统提醒 / 悬浮球 / 返回键 ================= */
 /* 未来的提醒点全部交给系统闹钟：App 被划掉、手机锁屏也会响 */
@@ -1291,7 +1337,23 @@ async function scheduleNative(){
 function syncBubble(){
   if (!NATIVE || !P.FloatBubble) return;
   const o = allSteps()[0], today = allSteps().filter(x => x.s.due < new Date().setHours(24, 0, 0, 0)).length;
-  P.FloatBubble.configure({badge: today, next: o ? `${fmtWhen(o.s.due)} ${o.s.t}` : ''}).catch(() => {});
+  P.FloatBubble.configure({badge: today, next: o ? `${fmtWhen(o.s.due)} ${o.s.t}` : '', server: server(), token: token()}).catch(() => {});
+}
+/* 悬浮球随手记在后台交给云端拆好的结果：导入成任务（云端没通的只有原话，这里再解析一次） */
+let inboxBusy = Promise.resolve();
+function importInbox(){
+  if (!NATIVE || !P.FloatBubble) return inboxBusy;
+  return inboxBusy = inboxBusy.then(async () => {
+    const {items = []} = await P.FloatBubble.takeInbox().catch(() => ({}));
+    const added = [];
+    for (const it of items) {
+      const res = it.result && Array.isArray(it.result.tasks) && it.result.tasks.length ? normalize(it.result, it.text) : await parseInput(it.text);
+      added.push(addTask(asOneTask(res.tasks, it.text), true));
+    }
+    if (!added.length) return;
+    save(); renderAll(); added.forEach(burst);
+    flash(added.length === 1 ? `随手记已录入：${added[0].title}` : `随手记已录入 ${added.length} 个任务`);
+  }).catch(e => console.warn('导入随手记失败', e));
 }
 function openCapture(voice){
   $('#parse').classList.remove('on');
@@ -1311,6 +1373,8 @@ async function initNative(){
   } catch(e) { console.warn(e); }
   if (P.FloatBubble) {
     P.FloatBubble.addListener('action', d => openCapture(d.action === 'voice'));
+    P.FloatBubble.addListener('inbox', importInbox);
+    importInbox();
     try {
       const st = await P.FloatBubble.status();
       if (!st.overlay && !store.get('nexus.askedOverlay', false)) {
@@ -1444,7 +1508,7 @@ $('#btnNotify').onclick = async () => {
   if (!('Notification' in window)) return flash('此浏览器不支持系统通知');
   const p = await Notification.requestPermission(); flash(p === 'granted' ? '系统通知已开启' : '未获得通知权限');
 };
-if (P.App) P.App.addListener('resume', () => { if (openSheetId === '#sSet') refreshPerm(); checkReminders(); renderAll(); });
+if (P.App) P.App.addListener('resume', () => { if (openSheetId === '#sSet') refreshPerm(); importInbox(); checkReminders(); renderAll(); });
 
 /* ================= 12. 启动 ================= */
 if (!tasks) seed();
