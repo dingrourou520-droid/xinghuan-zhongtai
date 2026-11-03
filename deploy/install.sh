@@ -18,8 +18,20 @@ ok "node: $NODE ($("$NODE" -v))"
 mkdir -p "$APP"
 [ -f "$APP/.env" ] && cp "$APP/.env" "$APP/.env.bak-$STAMP"
 cp "$HERE/server/server.js" "$APP/server.js"
-cp "$HERE/server/.env" "$APP/.env"
+# .env：服务器上已有的优先（别覆盖改过的密钥），缺的键从新包里补
+if [ ! -f "$APP/.env" ]; then
+  cp "$HERE/server/.env" "$APP/.env"
+else
+  while IFS= read -r line; do
+    key=$(printf '%s' "$line" | sed -n 's/^\([A-Z0-9_]*\)=.*/\1/p')
+    [ -z "$key" ] && continue
+    grep -q "^$key=" "$APP/.env" || printf '%s\n' "$line" >> "$APP/.env"
+  done < <(grep -E '^[A-Z0-9_]+=' "$HERE/server/.env")
+fi
 chmod 600 "$APP/.env"
+# 账号数据目录：用户表、每个人的任务。升级时保留，不能被清掉
+mkdir -p "$APP/data"
+chmod 700 "$APP/data"
 cat > /etc/systemd/system/nexus-ring.service <<UNIT
 [Unit]
 Description=Nexus Ring parse service (GLM dual core)

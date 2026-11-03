@@ -2,7 +2,7 @@
 // 手机 App 把随口说的一段话 POST 到 /api/parse，这里调用智谱 GLM 拆成任务 + 工作流后返回。
 // Key 只放在服务器的 .env 里，永远不进 App 安装包。零依赖，Node 18+ 直接跑：node server.js
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 /* ---------- 读 .env ---------- */
 (function loadEnv(){
@@ -17,6 +17,127 @@ const env = process.env;
 const PORT = +env.PORT || 8787;
 const GLM_URL = env.GLM_URL || 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
 const APP_TOKEN = env.APP_TOKEN || '';                  // 设了就要求 App 带 X-App-Token，防止别人蹭你的额度
+
+/* ---------- 多用户：账号、令牌、按用户隔离的数据 ---------- */
+const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SECRET_FILE = path.join(DATA_DIR, 'secret.key');
+const TOKEN_TTL = (+env.TOKEN_TTL_DAYS || 30) * 864e5;   // 登录令牌有效期：30 天
+const USER_DAILY_LIMIT = +env.USER_DAILY_LIMIT || 0;     // 每用户每天解析次数上限，0 = 不限
+const MAX_TASKS = +env.MAX_TASKS || 2000;                // 单用户最多存多少条任务
+
+function ensureDir(){ try { fs.mkdirSync(DATA_DIR, {recursive: true}); } catch(e){} }
+ensureDir();
+
+/* 签名密钥：优先 .env 的 AUTH_SECRET，没有就落盘生成一份（重启后老令牌仍然有效） */
+const AUTH_SECRET = (() => {
+  if (env.AUTH_SECRET) return env.AUTH_SECRET;
+  try { if (fs.existsSync(SECRET_FILE)) return fs.readFileSync(SECRET_FILE, 'utf8').trim(); } catch(e){}
+  const s = crypto.randomBytes(32).toString('hex');
+  try { fs.writeFileSync(SECRET_FILE, s, {mode: 0o600}); } catch(e){}
+  return s;
+})();
+
+/* 用户表：{users:[{id,username,passHash,salt,created,usage:{day,n}}]} */
+function loadUsers(){
+  try { const u = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); return Array.isArray(u.users) ? u : {users: []}; }
+  catch(e){ return {users: []}; }
+}
+let USERS = loadUsers(), USERS_DIRTY = false;
+function saveUsers(){
+  if (!USERS_DIRTY) return;
+  USERS_DIRTY = false;
+  const tmp = USERS_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(USERS, null, 1));
+  fs.renameSync(tmp, USERS_FILE);
+  try { fs.chmodSync(USERS_FILE, 0o600); } catch(e){}
+}
+setInterval(saveUsers, 5000).unref?.();
+process.on('exit', saveUsers);
+
+/* 密码：scrypt 加盐，永不存明文 */
+function hashPass(pw, salt){
+  return crypto.scryptSync(String(pw), salt, 32, {N: 16384, r: 8, p: 1}).toString('hex');
+}
+function validPass(pw, salt, want){
+  const got = Buffer.from(hashPass(pw, salt), 'hex');
+  const exp = Buffer.from(String(want || ''), 'hex');
+  return got.length === exp.length && crypto.timingSafeEqual(got, exp);
+}
+/* 用户名：3~20 位，中英文数字加 . _ -，不能是纯数字（避免和 uid 混淆） */
+const NAME_RE = /^[\u4e00-\u9fa5A-Za-z0-9][\u4e00-\u9fa5A-Za-z0-9._-]{2,19}$/;
+const findUser = name => USERS.users.find(u => u.username.toLowerCase() === String(name || '').toLowerCase());
+
+/* 令牌：base64(payload).hmac，无状态，服务重启后依然有效 */
+function signToken(payload){
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(body).digest('base64url');
+  return body + '.' + sig;
+}
+function verifyToken(tok){
+  if (!tok || typeof tok !== 'string') return null;
+  const parts = tok.split('.');
+  if (parts.length !== 2) return null;
+  const body = parts[0], sig = parts[1];
+  const exp = crypto.createHmac('sha256', AUTH_SECRET).update(body).digest('base64url');
+  const a = Buffer.from(sig), b = Buffer.from(exp);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!p.uid || !p.exp || Date.now() > p.exp) return null;
+    const u = USERS.users.find(x => x.id === p.uid);
+    return u || null;
+  } catch(e){ return null; }
+}
+function issueToken(u){
+  return signToken({uid: u.id, name: u.username, exp: Date.now() + TOKEN_TTL});
+}
+
+/* 从请求里取登录用户：优先 Authorization: Bearer，其次 X-Auth-Token，最后 X-App-Token（原生悬浮球只带这一个头） */
+function authOf(req){
+  const h = req.headers || {};
+  let t = '';
+  const auth = String(h['authorization'] || '');
+  if (/^bearer\s+/i.test(auth)) t = auth.replace(/^bearer\s+/i, '').trim();
+  if (!t) t = String(h['x-auth-token'] || '').trim();
+  if (!t) t = String(h['x-app-token'] || '').trim();
+  return t ? verifyToken(t) : null;
+}
+
+/* 每个用户一份数据文件，互不可见 */
+function userFile(uid){ return path.join(DATA_DIR, 'u_' + uid + '.json'); }
+function readUserData(u){
+  try {
+    const d = JSON.parse(fs.readFileSync(userFile(u.id), 'utf8'));
+    return {tasks: Array.isArray(d.tasks) ? d.tasks : [], deleted: Array.isArray(d.deleted) ? d.deleted : [], updated: d.updated || 0};
+  } catch(e){ return {tasks: [], deleted: [], updated: 0}; }
+}
+function writeUserData(u, tasks, deleted){
+  const d = {tasks: Array.isArray(tasks) ? tasks : [], deleted: Array.isArray(deleted) ? deleted : [], updated: Date.now()};
+  const f = userFile(u.id), tmp = f + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(d));
+  fs.renameSync(tmp, f);
+  try { fs.chmodSync(f, 0o600); } catch(e){}
+  return d;
+}
+
+/* 注册 / 登录的频率限制：只统计失败次数，且按「用户名+IP」而不是只按 IP
+   —— 办公室/家庭一个出口 IP 后面有多个人，不能让正常的人被连累 */
+const RATE = new Map();
+function rateKey(ip, name){ return String(ip || '') + '|' + String(name || '').toLowerCase(); }
+function rateCheck(ip, name){
+  const now = Date.now(), k = rateKey(ip, name);
+  const rec = RATE.get(k);
+  if (!rec || now - rec.t > 600000){ RATE.set(k, {n: 0, t: now}); return true; }   // 10 分钟窗口
+  return rec.n < 20;                                                                // 同一账号同 IP 失败 20 次才锁
+}
+function rateFail(ip, name){
+  const now = Date.now(), k = rateKey(ip, name);
+  const rec = RATE.get(k) || {n: 0, t: now};
+  if (now - rec.t > 600000){ rec.n = 0; rec.t = now; }
+  rec.n++; RATE.set(k, rec);
+  if (RATE.size > 5000) for (const [x, v] of RATE) if (now - v.t > 600000) RATE.delete(x);
+}
 
 /* ---------- 双核：A 主力，B 兜底 ---------- */
 const CORES = [
@@ -185,20 +306,20 @@ async function parse(text, nowLocal){
 /* ---------- HTTP ---------- */
 function send(res, code, obj){
   res.writeHead(code, {'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, X-App-Token', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'});
+    'Access-Control-Allow-Headers': 'Content-Type, X-App-Token, X-Auth-Token, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS'});
   res.end(JSON.stringify(obj));
 }
-function readBody(req){
+function readBody(req, max){
+  const limit = max || 64 * 1024;
   return new Promise((ok, no) => {
     let n = 0; const chunks = [];
-    req.on('data', c => { n += c.length; if (n > 64 * 1024) { no(Object.assign(new Error('内容太长'), {status: 413})); req.destroy(); } else chunks.push(c); });
+    req.on('data', c => { n += c.length; if (n > limit) { no(Object.assign(new Error('内容太长'), {status: 413})); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { no(Object.assign(new Error('JSON 格式错误'), {status: 400})); } });
     req.on('error', no);
   });
 }
 
 /* ---------- 版本发布：电脑端 PUT 新 APK → 写进网站的 /nexus 目录；App 端 GET 查最新版 ---------- */
-const crypto = require('crypto');
 const SITE_DIR = env.NEXUS_SITE_DIR || '';             // 网站里的 nexus 目录，安装脚本自动写入
 const RELEASE_TOKEN = env.RELEASE_TOKEN || '';         // 发布口令，只放在电脑和服务器上，不进 App
 const MAX_APK = 80 * 1024 * 1024;
@@ -250,6 +371,55 @@ async function serverRelease(req){
   return {ok: true, size: code.length, sha256};
 }
 
+/* ---------- 账号相关接口 ---------- */
+function clientIp(req){ return String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/, ''); }
+function publicUser(u){ return {id: u.id, name: u.username, created: u.created, limit: USER_DAILY_LIMIT}; }
+
+async function apiRegister(req){
+  const b = await readBody(req);
+  const name = String(b.name || b.username || '').trim();
+  const ip = clientIp(req);
+  if (!rateCheck(ip, name)) throw Object.assign(new Error('失败次数过多，请 10 分钟后再试'), {status: 429});
+  /* 需要邀请口令才能注册：把 APP_TOKEN 当邀请码用（设了 REG_OPEN=0 就完全开放注册） */
+  if (env.REG_OPEN === '0'){
+    const invite = String(b.invite || '').trim();
+    if (!APP_TOKEN || invite !== APP_TOKEN) throw Object.assign(new Error('注册需要邀请码（问管理员要）'), {status: 403});
+  }
+  const pw = String(b.password || '');
+  if (!NAME_RE.test(name)) throw Object.assign(new Error('用户名要 3~20 位，中英文、数字或 . _ -'), {status: 400});
+  if (pw.length < 6) throw Object.assign(new Error('密码至少 6 位'), {status: 400});
+  if (pw.length > 128) throw Object.assign(new Error('密码太长了'), {status: 400});
+  if (findUser(name)) throw Object.assign(new Error('这个用户名已经被注册了'), {status: 409});
+  const salt = crypto.randomBytes(16).toString('hex');
+  const u = {id: crypto.randomBytes(8).toString('hex'), username: name, salt, passHash: hashPass(pw, salt),
+             created: Date.now(), usage: {day: '', n: 0}};
+  USERS.users.push(u); USERS_DIRTY = true; saveUsers();
+  console.log(`[auth] 注册 ${u.username} (${u.id})，共 ${USERS.users.length} 人`);
+  return {token: issueToken(u), user: publicUser(u)};
+}
+async function apiLogin(req){
+  const b = await readBody(req);
+  const name = String(b.name || b.username || '').trim();
+  const ip = clientIp(req);
+  if (!rateCheck(ip, name)) throw Object.assign(new Error('密码错误次数过多，请 10 分钟后再试'), {status: 429});
+  const pw = String(b.password || '');
+  const u = findUser(name);
+  if (!u || !validPass(pw, u.salt, u.passHash)) {
+    rateFail(ip, name);
+    throw Object.assign(new Error('用户名或密码不对'), {status: 401});
+  }
+  console.log(`[auth] 登录 ${u.username}`);
+  return {token: issueToken(u), user: publicUser(u)};
+}
+/* 当天解析次数：按用户独立计数，防止一个人把额度耗光 */
+function useQuota(u){
+  if (!USER_DAILY_LIMIT) return;
+  const day = new Date().toISOString().slice(0, 10);
+  if (!u.usage || u.usage.day !== day){ u.usage = {day, n: 0}; USERS_DIRTY = true; }
+  if (u.usage.n >= USER_DAILY_LIMIT) throw Object.assign(new Error(`今天的解析次数用完了（每天 ${USER_DAILY_LIMIT} 次），明天再来`), {status: 429});
+  u.usage.n++; USERS_DIRTY = true;
+}
+
 http.createServer(async (req, res) => {
   const [url, qs] = req.url.split('?');
   if (req.method === 'OPTIONS') return send(res, 204, {});
@@ -262,14 +432,55 @@ http.createServer(async (req, res) => {
     try { return send(res, 200, await serverRelease(req)); }
     catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
-  if (url === '/api/health') return send(res, 200, {ok: true, rev: REV, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN, cores: CORES.map(c => ({name: c.name, model: c.model}))});
+  /* ---- 账号 ---- */
+  if (url === '/api/auth/register' && req.method === 'POST') {
+    try { return send(res, 200, await apiRegister(req)); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/auth/login' && req.method === 'POST') {
+    try { return send(res, 200, await apiLogin(req)); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/auth/me' && req.method === 'GET') {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '没登录或登录已过期'});
+    return send(res, 200, {user: publicUser(u), used: u.usage ? u.usage.n : 0});
+  }
+  /* ---- 各用户自己的数据 ---- */
+  if (url === '/api/data' && req.method === 'GET') {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '没登录或登录已过期'});
+    const d = readUserData(u);
+    return send(res, 200, {tasks: d.tasks, deleted: d.deleted, updated: d.updated});
+  }
+  if (url === '/api/data' && req.method === 'PUT') {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '没登录或登录已过期'});
+    try {
+      const b = await readBody(req, 8 * 1024 * 1024);      // 任务列表可能比较大，放宽到 8MB
+      const tasks = Array.isArray(b.tasks) ? b.tasks : [];
+      const deleted = Array.isArray(b.deleted) ? b.deleted.slice(0, 5000) : [];
+      if (tasks.length > MAX_TASKS) throw Object.assign(new Error(`任务太多（上限 ${MAX_TASKS} 条）`), {status: 400});
+      const d = writeUserData(u, tasks, deleted);
+      return send(res, 200, {ok: true, count: d.tasks.length, updated: d.updated});
+    } catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/health') {
+    const u = authOf(req);
+    return send(res, 200, {ok: true, rev: REV, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN || !!u,
+      users: USERS.users.length, cores: CORES.map(c => ({name: c.name, model: c.model}))});
+  }
   if (url === '/api/parse' && req.method === 'POST') {
-    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN) return send(res, 401, {error: '口令不对'});
+    const u = authOf(req);
+    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
     try {
       const b = await readBody(req), text = String(b.text || '').trim();
       if (!text) return send(res, 400, {error: 'text 为空'});
-      return send(res, 200, await parse(text.slice(0, 2000), String(b.now || new Date().toISOString())));
+      useQuota(u);
+      const r = await parse(text.slice(0, 2000), String(b.now || new Date().toISOString()));
+      if (u) r.user = u.username;
+      return send(res, 200, r);
     } catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   send(res, 404, {error: 'not found'});
-}).listen(PORT, '0.0.0.0', () => console.log(`星环中台解析服务已启动 :${PORT} · 核心 ${CORES.map(c => c.name + '=' + c.model).join(' / ') || '无'}`));
+}).listen(PORT, '0.0.0.0', () => console.log(`星环中台解析服务已启动 :${PORT} · 核心 ${CORES.map(c => c.name + '=' + c.model).join(' / ') || '无'} · 已注册 ${USERS.users.length} 人`));

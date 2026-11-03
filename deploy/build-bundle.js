@@ -4,7 +4,16 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'bundle'), NX = path.join(OUT, 'site', 'nexus');
 const apk = process.argv[2] || 'D:/dev/nexus-build/android/app/build/outputs/apk/debug/app-debug.apk';
-const cp = (a, b) => { fs.mkdirSync(path.dirname(b), {recursive: true}); fs.cpSync(a, b, {recursive: true}); };
+// 本机 Node 22 的 fs.cpSync 目录→目录会无提示崩溃（文件→文件正常），改用手写递归复制
+const cp = (a, b) => {
+  if (fs.statSync(a).isDirectory()) {
+    fs.mkdirSync(b, {recursive: true});
+    for (const e of fs.readdirSync(a)) cp(path.join(a, e), path.join(b, e));
+  } else {
+    fs.mkdirSync(path.dirname(b), {recursive: true});
+    fs.copyFileSync(a, b);
+  }
+};
 
 let prevNotes = '';                                     // release.js 写进来的更新说明，重建部署包时保留
 try { prevNotes = JSON.parse(fs.readFileSync(path.join(NX, 'version.json'), 'utf8')).notes || ''; } catch (e) {}
