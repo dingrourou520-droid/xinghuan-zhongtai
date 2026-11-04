@@ -1,6 +1,7 @@
 package com.nexus.ring;
 
 import android.animation.ValueAnimator;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -49,15 +50,30 @@ public class BubbleService extends Service {
         Notification n = buildNotification(p.getString("next", ""), p.getInt("badge", 0));
         if (Build.VERSION.SDK_INT >= 34) {
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
-            // 悬浮球小窗里的语音识别算后台用麦：必须带上 microphone 类型，否则识别服务报 ERROR_INSUFFICIENT_PERMISSIONS(9)
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-                type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
-            startForeground(NOTIF_ID, n, type);
+            // 悬浮球小窗里的语音识别算后台用麦：带上 microphone 类型，否则识别服务报 ERROR_INSUFFICIENT_PERMISSIONS(9)
+            // 但服务被系统在「真后台」重启时带 microphone 类型会抛 SecurityException（v0.2.1 球消失的原因）→ 逐级降级
+            boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            try {
+                startForeground(NOTIF_ID, n, mic ? (type | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) : type);
+            } catch (Exception e) {
+                try { startForeground(NOTIF_ID, n, type); } catch (Exception e2) { startForeground(NOTIF_ID, n); }
+            }
         }
         else startForeground(NOTIF_ID, n);
         if (view == null) { h.removeCallbacks(show); h.postDelayed(show, SHOW_DELAY); }
         else view.setBadge(p.getInt("badge", 0));
-        return START_NOT_STICKY;
+        return START_STICKY;                                    // 清理后台杀掉进程后，系统自动重启服务，球回来
+    }
+
+    /** 划掉任务卡片 / 一键清理：部分 ROM 连 STICKY 都不给重启，主动排个闹钟拉起自己 */
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        try {
+            PendingIntent p = PendingIntent.getService(this, 8001, new Intent(this, BubbleService.class),
+                    PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am != null) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 1500, p);
+        } catch (Exception ignored) { }
+        super.onTaskRemoved(rootIntent);
     }
 
     private void addBubble() {

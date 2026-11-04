@@ -1455,6 +1455,7 @@ async function initNative(){
     P.FloatBubble.addListener('action', d => {
       const a = String(d.action || '');
       if (a.startsWith('openTask:')) { const id = a.slice(9); if (id) openDetail(id); }   // 提醒卡片 / 通知点进来直达任务
+      else if (a.startsWith('quick:')) { const v = a.slice(6).trim(); if (v) quickAdd(v); }  // 悬浮球随手记提交：自动拆解录入
       else openCapture(a === 'voice');
     });
     P.FloatBubble.addListener('inbox', importInbox);
