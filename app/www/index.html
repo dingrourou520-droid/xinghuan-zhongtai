@@ -1192,7 +1192,29 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null, recOn = false, recTarget = capText;
 let nRec = null;                                         // 原生识别会话 {target, base, btn, hint, subs}
 async function startNativeRec(target, btn, hint){
-  const S = P.SpeechRecognition, say = hint || flash;
+  const say = hint || flash;
+  const LS = P.LongSpeech;                               // 新通道：连续听写（说久了自动续录）
+  if (LS) {
+    if (nRec) { try { await LS.stop(); } catch(e) {} return; }
+    try {
+      const {available} = await LS.available();
+      if (!available) return say('这台手机没有系统语音识别服务：装一个「讯飞输入法」或在系统设置里启用语音服务，也可以用输入法自带的语音键');
+      nRec = {subs: []};
+      nRec.subs.push(await LS.addListener('partial', d => {
+        if (typeof d.text === 'string') { target.value = d.text; target.dispatchEvent(new Event('input')); }
+      }));
+      nRec.subs.push(await LS.addListener('done', d => {
+        nRec.subs.forEach(s => s.remove && s.remove()); btn.classList.remove('rec'); nRec = null;
+        if (typeof d.text === 'string' && d.text) { target.value = d.text; target.dispatchEvent(new Event('input')); }
+        say(d.error ? d.error + '，可以修改后提交' : '识别完成，可以修改后提交');
+      }));
+      btn.classList.add('rec'); say('连续听写中… 点「停止」结束，说久了不会断');
+      if (P.Haptics) P.Haptics.impact({style: 'MEDIUM'}).catch(() => {});
+      await LS.start({base: target.value || ''});
+    } catch(e) { btn.classList.remove('rec'); nRec = null; say('语音识别出错：' + (e.message || e)); }
+    return;
+  }
+  const S = P.SpeechRecognition;
   if (nRec) { try { await S.stop(); } catch(e) {} return; }
   try {
     const {available} = await S.available();

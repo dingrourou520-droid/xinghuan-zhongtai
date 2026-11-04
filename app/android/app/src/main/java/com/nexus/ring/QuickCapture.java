@@ -9,9 +9,6 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -40,9 +37,7 @@ final class QuickCapture {
     private FrameLayout root;
     private EditText input;
     private TextView hint, mic;
-    private SpeechRecognizer sr;
-    private String base = "";
-    private int retries;                                             // 错误 9 的自动重试次数
+    private Dictate dictate;                                         // 连续听写会话
 
     QuickCapture(Context c, WindowManager wm, Runnable onClose) { this.c = c; this.wm = wm; this.onClose = onClose; }
 
@@ -158,75 +153,36 @@ final class QuickCapture {
         }
     }
 
-    /** 系统语音识别：边说边出字，说完自动停；再点一次手动停 */
+    /** 系统语音识别：连续听写，说久了不断；再点一次停止 */
     private void toggleVoice() {
-        if (sr != null) { sr.stopListening(); return; }
+        if (dictate != null && dictate.isRunning()) { dictate.stop(); return; }
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             hint.setText("还没有麦克风权限：先在 App 里用一次语音，或用输入法自带的语音键"); hint.setTextColor(RED); return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(c)) {
-            hint.setText("这台手机没有系统语音识别，可以用输入法自带的语音键"); hint.setTextColor(RED); return;
-        }
-        retries = 0;
-        startVoice();
-    }
-
-    private void startVoice() {
-        base = input.getText().toString();
-        if (!base.isEmpty() && !base.endsWith("，")) base += "，";
-        sr = SpeechRecognizer.createSpeechRecognizer(c);
-        sr.setRecognitionListener(new RecognitionListener() {
-            private void put(Bundle b) {
-                ArrayList<String> m = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (m != null && !m.isEmpty() && input != null) { input.setText(base + m.get(0)); input.setSelection(input.length()); }
+        dictate = new Dictate(c);
+        dictate.start(new Dictate.Cb() {
+            @Override public void onText(String text) {
+                if (input != null) { input.setText(text); input.setSelection(input.length()); }
             }
-            @Override public void onReadyForSpeech(Bundle b) { say("正在听…说完停顿一下自动结束", CYAN); }
-            @Override public void onBeginningOfSpeech() { }
-            @Override public void onRmsChanged(float v) { }
-            @Override public void onBufferReceived(byte[] b) { }
-            @Override public void onEndOfSpeech() { }
-            @Override public void onResults(Bundle b) { retries = 0; put(b); stopVoice(); say("识别完成，可以修改后点确认", DIM); }
-            @Override public void onPartialResults(Bundle b) { put(b); }
-            @Override public void onEvent(int t, Bundle b) { }
-            @Override public void onError(int e) {
-                stopVoice();
-                /* 错误 9 = 系统限制用麦：部分机型第一次会被拦，先自动重试一次 */
-                if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && retries < 1) {
-                    retries++;
-                    say("麦克风被系统拦了一下，自动重试…", DIM);
-                    if (root != null) root.postDelayed(() -> { if (input != null && sr == null) startVoice(); }, 500);
-                    return;
-                }
-                say(errText(e), RED);
+            @Override public void onState(String s, boolean err) {
+                if (hint != null && !s.isEmpty()) { hint.setText(s); hint.setTextColor(err ? RED : CYAN); }
             }
-        });
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName());
+            @Override public void onEnd(String text, String err) {
+                mic.setText("● 语音"); mic.setTextColor(CYAN);
+                if (hint == null) return;
+                if (err != null) { hint.setText(err + "，可以直接打字或再点「语音」"); hint.setTextColor(RED); }
+                else if (!text.trim().isEmpty()) { hint.setText("识别完成，可以修改后点确认"); hint.setTextColor(DIM); }
+                else hint.setText("没听清，再点「语音」试一次");
+            }
+        }, input.getText().toString());
         mic.setText("■ 停止"); mic.setTextColor(RED);
-        sr.startListening(i);
-    }
-
-    private String errText(int e) {
-        if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) return "没听清，再点「语音」试一次";
-        if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
-            return "系统限制了悬浮窗用麦克风：去系统设置把本 App 的麦克风权限设为「始终允许」（别选「仅使用时允许」）；App 里的语音不受影响";
-        if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || e == SpeechRecognizer.ERROR_SERVER)
-            return "语音服务网络出错，稍后再试，或直接打字";
-        return "语音识别出错（" + e + "），可以直接打字";
     }
 
     private void say(String s, int color) { if (hint != null) { hint.setText(s); hint.setTextColor(color); } }
 
-    private void stopVoice() {
-        if (sr != null) { try { sr.destroy(); } catch (Exception ignored) { } sr = null; }
-        if (mic != null) { mic.setText("● 语音"); mic.setTextColor(CYAN); }
-    }
-
     void close() {
-        stopVoice();
+        if (dictate != null) { dictate.destroy(); dictate = null; }
+        if (mic != null) { mic.setText("● 语音"); mic.setTextColor(CYAN); }
         if (root != null) { try { wm.removeView(root); } catch (Exception ignored) { } }
         root = null; input = null; hint = null; mic = null;
         onClose.run();

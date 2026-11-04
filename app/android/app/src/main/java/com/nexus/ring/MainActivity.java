@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FloatBubblePlugin.class);
         registerPlugin(UpdaterPlugin.class);
+        registerPlugin(LongSpeechPlugin.class);
         super.onCreate(savedInstanceState);
         handle(getIntent());
     }
