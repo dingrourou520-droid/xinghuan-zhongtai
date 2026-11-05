@@ -51,8 +51,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .brand b{display:block;font-family:var(--title);font-size:21px;letter-spacing:.06em;font-weight:400;line-height:1.1}
 .brand small{display:block;font-size:12px;color:var(--dim);margin-top:4px;letter-spacing:.12em}
 .brand small i{font-style:normal;color:var(--cyan);font-family:var(--mono)}
-.tbtns{display:flex;gap:6px}
-.tbtn{height:30px;padding:0 10px;border:1px solid var(--line2);font-size:12px;color:var(--dim);background:rgba(8,12,20,.6);display:flex;align-items:center;gap:4px}
+.tbtns{display:flex;gap:6px;flex-shrink:0}
+.tbtn{height:30px;padding:0 10px;border:1px solid var(--line2);font-size:12px;color:var(--dim);background:rgba(8,12,20,.6);display:flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0}
 .tbtn:active{background:rgba(69,230,245,.12);color:var(--tx)}
 
 /* 星环 */
@@ -705,11 +705,11 @@ function groupSteps(t, row, isOpen){
 }
 
 /* 云端双核解析；超时 / 断网 / 口令错时退回本地规则，保证随时能记 */
-async function parseInput(text, onStage){
+async function parseInput(text, onStage, adjust){
   try {
     onStage && onStage(`连接云端 · 核心 A glm-4-plus`);
     const r = await fetch(server() + '/api/parse', {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined,
-      headers: apiHeaders({'X-App-Token': apiToken()}), body: JSON.stringify({text, now: localISO()})});
+      headers: apiHeaders({'X-App-Token': apiToken()}), body: JSON.stringify({text, now: localISO(), adjust: !!adjust})});
     const j = await r.json().catch(() => ({}));
     if (r.ok && j && Array.isArray(j.tasks) && j.tasks.length) {
       j.via = `核心 ${j.core} · ${j.model} · ${(j.ms / 1000).toFixed(1)}s`;
@@ -1122,6 +1122,8 @@ function openDetail(id, sub){
       <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
       <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
     <div class="dacts"><button class="btn" data-resplit="${t.id}">AI 重新拆解</button><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
+    <div class="dacts" style="margin-top:0"><button class="btn" data-addinfo="${t.id}" style="color:var(--cyan)">＋ 补充情况</button></div>
+    <div id="supWrap"></div>
     <div class="quote">原话：${esc(t.raw || '')}</div>`;
   openSheet('#sDet');
 }
@@ -1132,7 +1134,7 @@ function openSheet(id){ closeSheet(); openSheetId = id; $(id).classList.add('on'
 function closeSheet(){
   if (openSheetId) $(openSheetId).classList.remove('on'); openSheetId = null; $('#mask').classList.remove('on');
   if (recog && recOn) recog.stop();
-  if (nRec) P.SpeechRecognition.stop().catch(() => {});
+  if (nRec) { if (P.LongSpeech) P.LongSpeech.stop().catch(() => {}); if (P.SpeechRecognition) P.SpeechRecognition.stop().catch(() => {}); }
 }
 $('#mask').onclick = () => { closeSheet(); selId = null; if (use3D) Ring3D.update(ringData()); };
 
@@ -1147,6 +1149,7 @@ document.addEventListener('click', e => {
   const df = e.target.closest('[data-df]'); if (df) { filter = filter === +df.dataset.df ? null : +df.dataset.df; renderAll(); return; }
   const jp = e.target.closest('[data-jump]'); if (jp) { const g = $('#detBody .subg')[+jp.dataset.jump]; if (g) { g.classList.add('open'); g.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
   const rs = e.target.closest('[data-resplit]'); if (rs) { resplit(rs.dataset.resplit); return; }
+  const ai = e.target.closest('[data-addinfo]'); if (ai) { renderSup(ai.dataset.addinfo); return; }
   const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
   if (e.target.id === 'tryRemind') { const o = allSteps()[0]; if (o) setTimeout(() => remind(o.t, o.s), 3000); flash('3 秒后弹出提醒（正式版走系统推送）'); }
@@ -1163,6 +1166,35 @@ async function resplit(id, quiet){
   save();
   if (!quiet) { renderAll(); openDetail(t.id); const k = subsOf(t)[0] ? subsOf(t).length : 0; flash(k ? `已拆成 ${k} 个子任务` : 'AI 判断这是简单任务，按步骤处理即可'); }
   return true;
+}
+/* ================= 补充情况：任务有变化，说给 AI，按新情况调整 ================= */
+function renderSup(id){
+  const t = tasks.find(x => x.id === id), w = $('#supWrap'); if (!t || !w) return;
+  w.innerHTML = `<div class="field" style="margin-top:8px"><label>情况有什么变化？</label>
+    <textarea id="supText" rows="2" placeholder="例：治郜说他周五下午才有空，地点改到东门车棚，需要带充电桩的报价"></textarea>
+    <div class="qrow" style="margin-top:8px"><button class="btn" id="supMic">🎙</button><button class="btn" id="supCancel">取消</button><button class="btn pri" id="supGo">AI 按新情况调整</button></div>
+    <small id="supHint" style="display:block;margin-top:6px"></small></div>`;
+  $('#supCancel').onclick = () => { w.innerHTML = ''; };
+  $('#supMic').onclick = () => startRec($('#supText'), $('#supMic'), s => $('#supHint').textContent = s);
+  $('#supGo').onclick = () => adjust(t.id, $('#supText').value.trim());
+  setTimeout(() => $('#supText').focus(), 200);
+}
+async function adjust(id, sup){
+  const t = tasks.find(x => x.id === id); if (!t || !sup) return;
+  const text = `【原任务】${t.raw || t.title}；当前截止：${fmtWhen(t.due)}；已完成的步骤：${t.steps.filter(s => s.done).map(s => s.t).join('、') || '无'}。\n【情况更新】${sup}`;
+  $('#supHint').textContent = 'AI 正在按新情况调整任务…';
+  const res = await parseInput(text, null, true);
+  if (/本地规则/.test(res.via || '')) { $('#supHint').textContent = '云端没连上，调整失败，稍后再试'; return; }
+  const n = asOneTask(res.tasks, text);
+  /* 已完成的步骤：文字对上的保留完成态；AI 标记「已完成：」开头的也视为完成 */
+  const doneTxt = new Set(t.steps.filter(s => s.done).map(s => s.t));
+  const steps = n.steps.map(s => ({...s, done: doneTxt.has(s.t) || /^已完成[:：]/.test(s.t)}));
+  Object.assign(t, {title: n.title, domain: n.domain, people: n.people, place: n.place, prep: n.prep, due: n.due, steps});
+  t.raw = (t.raw ? t.raw + '；' : '') + '情况补充：' + sup;         // 原话行里能看到每次补充
+  if (!steps.some(s => s.done)) delete t.doneAt;
+  save(); renderAll(); openDetail(t.id);
+  const k = subsOf(t)[0] ? subsOf(t).length : 0;
+  flash('已按新情况调整' + (k ? `，现在是 ${k} 个子任务` : '') + '，请核对时间安排');
 }
 function toggleStep(id, i){
   const t = tasks.find(x => x.id === id); if (!t) return;

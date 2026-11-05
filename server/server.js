@@ -160,8 +160,16 @@ function calendar(nowLocal){
   return out.join('\n');
 }
 
-function systemPrompt(nowLocal){
+function systemPrompt(nowLocal, adjust){
   const off = (String(nowLocal).match(/([+-]\d{2}:\d{2}|Z)$/) || ['+08:00'])[0];
+  const adjustBlock = adjust ? `
+## 情况调整模式
+用户消息里有两段：「原任务」是这条任务的全部已有信息（可能含多次补充），「情况更新」是刚发生的最新变化。
+你要输出**调整后的完整任务规划**（仍然只放 1 个主任务）：
+- 以新情况为准：时间变了按新时间重排所有受影响的步骤；地点 / 人员 / 准备物变了要更新进对应字段和步骤。
+- 已明确办结的事（如「已经联系过了」）对应步骤给 done 提示——但 steps 里没有 done 字段，就把该步骤文字改成「已完成：…」并保持时间不变。
+- 没受影响的部分保持原规划，不要无中生有加新步骤，也不要丢掉仍然有效的准备 / 联系类步骤。
+` : '';
   return `你是「星环中台」的任务拆解引擎。用户是一名同时负责工程、业务、物业三条线的管理者，事情杂、相互之间关联弱。
 用户会用口语（常来自语音识别，可能有错别字、没有标点）说一段话。你要把**这一段话整理成一个主任务**（tasks 数组里只放 1 个元素）。
 
@@ -169,7 +177,7 @@ function systemPrompt(nowLocal){
 日历（换算「周几」「下周几」时必须查这张表，不要自己推算；「周五」指本周五，今天就是周五时指今天；「下周X」指下一张表里第二个周X）：
 ${calendar(nowLocal)}
 
-## 规则
+## 规则${adjustBlock}
 1. 一段话只出一个主任务，不要拆成多个 task：
    - 简单的事（一次见面、一个电话、一次验收、一份报价…，几步就能做完）：直接给 steps（3~5 步工作流），不要 subs。
    - 复杂的事：一件事本身就包含几块相对独立、各有负责人或时间点的工作（如「组织消防演练」→ 方案与通知 / 物资与人员 / 现场演练 / 总结归档；「小区外墙翻新」→ 报价比选 / 业主公示 / 施工监管 / 验收结算），或者用户一口气说了几件事。
@@ -198,10 +206,10 @@ ${calendar(nowLocal)}
 "spans":{"people":[],"time":[],"place":[],"prep":[]},"raw":""}]}`;
 }
 
-async function callCore(core, text, nowLocal){
+async function callCore(core, text, nowLocal, adjust){
   const body = {
     model: core.model, temperature: 0.1, response_format: {type: 'json_object'},
-    messages: [{role: 'system', content: systemPrompt(nowLocal)}, {role: 'user', content: text}]
+    messages: [{role: 'system', content: systemPrompt(nowLocal, adjust)}, {role: 'user', content: text}]
   };
   const r = await fetch(GLM_URL, {
     method: 'POST', signal: AbortSignal.timeout(core.timeout),
@@ -286,12 +294,12 @@ function clean(data, text, nowMs){
   return tasks;
 }
 
-async function parse(text, nowLocal){
+async function parse(text, nowLocal, adjust){
   const errors = [], nowMs = Date.parse(nowLocal) || Date.now();
   for (const core of CORES) {
     const t0 = Date.now();
     try {
-      const {data, usage} = await callCore(core, text, nowLocal);
+      const {data, usage} = await callCore(core, text, nowLocal, adjust);
       const tasks = clean(data, text, nowMs);
       console.log(`[parse] core ${core.name} ${core.model} ok ${Date.now() - t0}ms tasks=${tasks.length} tokens=${usage ? usage.total_tokens : '?'}`);
       return {tasks, core: core.name, model: core.model, ms: Date.now() - t0};
@@ -477,7 +485,7 @@ http.createServer(async (req, res) => {
       const b = await readBody(req), text = String(b.text || '').trim();
       if (!text) return send(res, 400, {error: 'text 为空'});
       useQuota(u);
-      const r = await parse(text.slice(0, 2000), String(b.now || new Date().toISOString()));
+      const r = await parse(text.slice(0, 2000), String(b.now || new Date().toISOString()), !!b.adjust);
       if (u) r.user = u.username;
       return send(res, 200, r);
     } catch (e) { return send(res, e.status || 500, {error: e.message}); }
