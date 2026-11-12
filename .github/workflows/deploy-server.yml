@@ -1,0 +1,21 @@
+# 推到 main 且改了 server/ 时：自动把 server.js 部署到云端服务器（上传 → 自动重启 → 健康检查）
+# 服务器地址和发布口令分别在下面 API 常量与仓库 Secret RELEASE_TOKEN 里
+name: Deploy Server
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/deploy-server.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 部署 server.js 到云端
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: node deploy/push-server.js

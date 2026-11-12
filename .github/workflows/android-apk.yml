@@ -24,6 +24,11 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+      - name: 发布到 App 更新通道（版本号比线上大才发）
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RELEASE_NOTES: ${{ github.event.head_commit && github.event.head_commit.message }}
+        run: node ../deploy/github-release-apk.js
       - uses: actions/upload-artifact@v4
         with:
           name: nexus-ring-apk

@@ -1,11 +1,14 @@
 // 更新云端解析服务：把 server/server.js 推到服务器（不用登录服务器）。服务器做语法检查、备份旧版、自动重启
 // 用法：node deploy/push-server.js
+//   本地跑：从 server/.env 读 RELEASE_TOKEN
+//   CI 跑：从环境变量 RELEASE_TOKEN 读（GitHub Actions Secret）
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..'), API = 'http://8.134.60.49:8787';
 const code = fs.readFileSync(path.join(ROOT, 'server/server.js'));
-const token = ((fs.readFileSync(path.join(ROOT, 'server/.env'), 'utf8').match(/^RELEASE_TOKEN=(.+)$/m) || [])[1] || '').trim();
-if (!token) throw new Error('server/.env 里没有 RELEASE_TOKEN');
+const token = process.env.RELEASE_TOKEN
+  || ((fs.readFileSync(path.join(ROOT, 'server/.env'), 'utf8').match(/^RELEASE_TOKEN=(.+)$/m) || [])[1] || '').trim();
+if (!token) throw new Error('没有 RELEASE_TOKEN（环境变量或 server/.env）');
 const want = crypto.createHash('sha256').update(code).digest('hex').slice(0, 12);
 
 (async () => {

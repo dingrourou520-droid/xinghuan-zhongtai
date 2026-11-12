@@ -9,7 +9,7 @@ app/android/local.properties
 *.apk
 deploy/bundle/
 deploy/nexus-deploy.tar.gz
-app/android/keystore/
+# 签名证书入库：私有仓库 + 固定签名，GitHub Actions 打的 APK 才能和手机上已装的签名一致（务必备份，丢了只能卸载重装）
 配对码.html
 
 # WorkBuddy 本地工作区数据

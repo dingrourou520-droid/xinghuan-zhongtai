@@ -1,4 +1,5 @@
-// 通过 GitHub Git Data API 完整重建仓库历史并推送（本机代理只放行 api.github.com，git push 通道被 502）
+// 通过 GitHub Git Data API 把本地提交推到远端 main（本机代理只放行 api.github.com，git push 通道被 502）
+// 远端已有 main 时自动增量：只补本地新提交（沿用原作者/时间/说明）；对不上则全量重建
 // 用法：node deploy/push-to-github.js [owner/repo]
 // 依赖：Windows 凭据管理器里保存的 GitHub 凭据（git credential fill 取 token）
 'use strict';
@@ -28,18 +29,41 @@ async function api(method, url, body, retries){
 }
 
 (async () => {
-  /* 空仓库的 Git Data API 会 409：先用 Contents API 种一个文件让仓库初始化，最后再把 main 强制指到重建的历史上 */
-  let seeded = false;
+  /* 先看远端 main 的 HEAD，能对上本地提交就走增量：只补新增的提交 */
+  let remoteHead = null, remoteMsg = null, remoteDate = null;
   try {
-    await api('PUT', `/repos/${REPO}/contents/.seed`, {message: 'seed: init repo', content: Buffer.from('seed\n').toString('base64')});
-    seeded = true; console.log('已用种子文件初始化空仓库');
-  } catch (e) { console.log('种子初始化跳过（' + e.message.slice(0, 80) + '），仓库可能非空'); }
+    const ref = await api('GET', `/repos/${REPO}/git/ref/heads/main`);
+    remoteHead = ref.object.sha;
+    const rc = await api('GET', `/repos/${REPO}/git/commits/${remoteHead}`);
+    remoteMsg = rc.message; remoteDate = rc.author ? rc.author.date : null;
+  } catch (e) { console.log('远端还没有 main 分支，走全量重建'); }
 
-  const commits = git(['rev-list', '--reverse', 'HEAD']).trim().split('\n').filter(Boolean);
-  console.log('本地提交 ' + commits.length + ' 个，开始重建…');
+  let base = null;                                          // 本地里与远端 HEAD 对应的提交
+  if (remoteHead) {
+    const list = git(['log', '--format=%H\x1f%aI\x1f%s', '-n', '500']).trim().split('\n');
+    const hit = list.find(l => { const [h, d, s] = l.split('\x1f');
+      return remoteMsg && remoteMsg.split('\n')[0] === s && remoteDate && d === remoteDate; });
+    if (hit) base = hit.split('\x1f')[0];
+    if (!base) console.log('远端 HEAD 在本地找不到对应提交，走全量重建');
+  }
 
-  const blobDone = new Set();                            // 已在服务端确认存在的 blob
-  let parentSha = null, n = 0;
+  const commits = base
+    ? git(['rev-list', '--reverse', base + '..HEAD']).trim().split('\n').filter(Boolean)
+    : git(['rev-list', '--reverse', 'HEAD']).trim().split('\n').filter(Boolean);
+  if (!commits.length) { console.log('✓ 本地没有新提交，远端已是最新'); return; }
+  console.log((base ? '增量推送 ' : '全量重建 ') + commits.length + ' 个提交…');
+
+  /* 已在远端存在的 blob：远端 HEAD 的全量树 + 本次运行传过的 */
+  const blobDone = new Set();
+  if (base) {
+    try {
+      const t = git(['ls-tree', '-r', base]).trim().split('\n').filter(Boolean);
+      t.forEach(l => { const m = l.match(/^\d+ blob ([0-9a-f]+)\t/); if (m) blobDone.add(m[1]); });
+    } catch (e) {}
+  }
+
+  /* 增量时父提交从远端 HEAD 开始；全量从零开始 */
+  let parentSha = base || null, n = 0;
   for (const c of commits) {
     n++;
     /* 1. 这个提交的全部文件（全量快照，省去增量/删除的边界处理） */
@@ -76,11 +100,11 @@ async function api(method, url, body, retries){
     console.log(`  [${n}/${commits.length}] ${subj}${uploaded ? ` · 上传 ${uploaded} 个文件` : ''}`);
   }
 
-  /* 5. main 指向最后一个提交（种子的那个提交变成不可达对象，界面看不到） */
+  /* main 指向最后一个提交 */
+  if (parentSha === remoteHead) { console.log('✓ 无需更新'); return; }
   try { await api('POST', `/repos/${REPO}/git/refs`, {ref: 'refs/heads/main', sha: parentSha}); }
   catch (e) { await api('PATCH', `/repos/${REPO}/git/refs/heads/main`, {sha: parentSha, force: true}); }
-  await api('PATCH', `/repos/${REPO}`, {default_branch: 'main'});
-  console.log('\n✓ 已重建 ' + commits.length + ' 个提交，main → ' + parentSha.slice(0, 10));
+  console.log('\n✓ 已推送，main → ' + parentSha.slice(0, 10));
   const info = await api('GET', `/repos/${REPO}`);
   console.log('✓ 仓库地址: ' + info.html_url + '（' + (info.private ? '私有' : '公开') + '）');
 })().catch(e => { console.error('失败：' + e.message); process.exit(1); });
