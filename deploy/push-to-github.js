@@ -42,7 +42,7 @@ async function api(method, url, body, retries){
   if (remoteHead) {
     const list = git(['log', '--format=%H\x1f%aI\x1f%s', '-n', '500']).trim().split('\n');
     const hit = list.find(l => { const [h, d, s] = l.split('\x1f');
-      return remoteMsg && remoteMsg.split('\n')[0] === s && remoteDate && d === remoteDate; });
+      return remoteMsg && remoteMsg.split('\n')[0] === s && remoteDate && new Date(d).getTime() === new Date(remoteDate).getTime(); });
     if (hit) base = hit.split('\x1f')[0];
     if (!base) console.log('远端 HEAD 在本地找不到对应提交，走全量重建');
   }
@@ -62,8 +62,8 @@ async function api(method, url, body, retries){
     } catch (e) {}
   }
 
-  /* 增量时父提交从远端 HEAD 开始；全量从零开始 */
-  let parentSha = base || null, n = 0;
+  /* 增量时父提交从远端 HEAD 的 SHA 开始（远端重建过的提交 SHA 与本地不同）；全量从零开始 */
+  let parentSha = base ? remoteHead : null, n = 0;
   for (const c of commits) {
     n++;
     /* 1. 这个提交的全部文件（全量快照，省去增量/删除的边界处理） */
