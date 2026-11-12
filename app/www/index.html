@@ -1656,6 +1656,7 @@ async function initNative(){
       else openCapture(a === 'voice');
     });
     P.FloatBubble.addListener('inbox', importInbox);
+    P.FloatBubble.addListener('cloud', () => { if (isCloud()) pullCloud().then(() => renderAll()); });   // 指挥台改了云端任务：立即同步+重排提醒
     importInbox();
     try {
       const st = await P.FloatBubble.status();

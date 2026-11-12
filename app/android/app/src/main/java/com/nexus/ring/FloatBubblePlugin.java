@@ -36,6 +36,12 @@ public class FloatBubblePlugin extends Plugin {
         inst.notifyListeners("inbox", new JSObject(), true);
     }
 
+    /** 指挥台改了云端任务：让前端（还活着的话）马上拉云端同步 + 重排提醒 */
+    static void cloudChanged() {
+        if (inst == null) return;
+        inst.notifyListeners("cloud", new JSObject(), true);
+    }
+
     /** 前端取走收件箱：[{text, at, result?}] */
     @PluginMethod public void takeInbox(PluginCall call) {
         JSObject r = new JSObject();

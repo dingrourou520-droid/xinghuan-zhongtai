@@ -327,6 +327,151 @@ async function parse(text, nowLocal, adjust){
   const err = new Error('所有核心都失败：' + errors.join(' | ')); err.status = 502; throw err;
 }
 
+/* ---------- 指挥台：悬浮窗从「记新事」升级成「什么都能说」 ----------
+   一句话进来，先判断是「记新事」还是「指挥现有任务」还是「问情况」：
+   · new   → 客户端走原来的 /api/parse 登记链路（新任务登记体验一行不变）
+   · plan  → 生成操作计划（shift/move/complete/drop），暂存等用户确认，确认后才动数据
+   · reply → 任务相关的提问/总结，直接给答案 */
+const PLANS = new Map();                                  // planId → {uid, actions, exp}，10 分钟内有效
+
+/* 给模型看的任务清单：只给未完成的，压缩到关键字段 */
+function taskBrief(tasks, nowMs){
+  const iso = ms => new Date(Number(ms) || nowMs).toISOString();
+  return tasks.filter(t => !(Array.isArray(t.steps) && t.steps.length) || !t.steps.every(s => s.done)).map(t => ({
+    id: t.id, title: t.title, due: iso(t.due),
+    overdue: (Number(t.due) || 0) < nowMs,
+    progress: (t.steps ? t.steps.filter(s => s.done).length : 0) + '/' + (t.steps ? t.steps.length : 0),
+    place: t.place || '', people: Array.isArray(t.people) ? t.people : [], repeat: t.repeat || null
+  }));
+}
+function commandPrompt(nowLocal, brief){
+  return `你是「星环中台」的指挥中心。用户在悬浮窗里说一句话，判断意图：
+- new：记录一件新的事（要去做的事，当前任务列表里没有的）
+- plan：指挥/调整任务列表里【已有】的任务（推迟、改期、完成、取消）
+- reply：询问/总结任务情况，直接回答，不产生操作
+
+## 用户的当前任务列表（JSON）：
+${JSON.stringify(brief)}
+
+## 当前时间：${nowLocal}
+## 未来两周日历：
+${calendar(nowLocal)}
+
+## 规则：
+1. 用户的话只有明确指向列表中的任务（标题、人名、地点对得上）才输出 plan；拿不准就输出 new——宁可登记成新任务，也不能乱动已有任务。
+2. plan 的 actions 只能是这四种（id 必须取自上面列表）：
+   - {"id":"","act":"shift","arg":"<天数，整数，可负>"}   整体推迟/提前 N 天
+   - {"id":"","act":"move","arg":"<ISO时间>"}            挪到具体时间；没说几点就沿用原任务的钟点
+   - {"id":"","act":"complete","arg":""}                 标记完成
+   - {"id":"","act":"drop","arg":""}                     取消这个任务
+3. 用户说「这周太满」「不重要的推到下周」这类模糊标准，由你根据标题判断哪些符合，全选出来。
+4. summary 用一句话说清这次操作会干什么（30 字内）。
+5. reply 的 answer 控制在 200 字内，直接、具体，可引用任务标题。
+
+## 只输出 JSON：
+{"kind":"new"} 或 {"kind":"reply","answer":""} 或 {"kind":"plan","summary":"","actions":[{"id":"","act":"","arg":""}]}`;
+}
+async function classify(text, nowLocal, tasks){
+  const nowMs = Date.parse(nowLocal) || Date.now();
+  const errors = [];
+  for (const core of CORES) {
+    try {
+      const body = {model: core.model, temperature: 0.1, response_format: {type: 'json_object'},
+        messages: [{role: 'system', content: commandPrompt(nowLocal, taskBrief(tasks, nowMs))}, {role: 'user', content: text}]};
+      const r = await fetch(GLM_URL, {method: 'POST', signal: AbortSignal.timeout(core.timeout + 15000),
+        headers: {'Authorization': 'Bearer ' + core.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error('HTTP ' + r.status);
+      let s = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+      return parseJSON(s.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
+    } catch (e) { errors.push(`${core.name}: ${e.message}`); }
+  }
+  const err = new Error('模型暂时都调不通：' + errors.join(' | ')); err.status = 502; throw err;
+}
+/* 模型输出的计划先过一遍安检：id 必须存在、动作必须认识、参数必须合法，最多 20 条 */
+const ACTS = {shift: 'shift', move: 'move', complete: 'complete', done: 'complete', finish: 'complete', drop: 'drop', delete: 'drop', cancel: 'drop'};
+function sanitizePlan(c, tasks){
+  const byId = new Map(tasks.map(t => [t.id, t])), out = [];
+  for (const a of (Array.isArray(c.actions) ? c.actions : []).slice(0, 20)) {
+    const t = byId.get(String(a.id || ''));
+    const act = ACTS[String(a.act || '').toLowerCase()];
+    if (!t || !act) continue;
+    let arg = '';
+    if (act === 'shift') { const d = Math.round(+a.arg); if (!Number.isFinite(d) || !d || Math.abs(d) > 365) continue; arg = String(d); }
+    if (act === 'move') { const ms = Date.parse(String(a.arg || '')); if (!Number.isFinite(ms) || ms < Date.now() - 864e5 || ms > Date.now() + 400 * 864e5) continue; arg = new Date(ms).toISOString(); }
+    out.push({id: t.id, act, arg});
+  }
+  return out;
+}
+/* 把任务整体平移 ms 毫秒（due + 未完成步骤的时间/提醒一起动） */
+function shiftTask(t, ms){
+  t.due = (Number(t.due) || Date.now()) + ms;
+  (t.steps || []).forEach(s => { if (!s.done) { s.due = (Number(s.due) || 0) + ms; s.remind = (Number(s.remind) || 0) + ms; s.notified = false; s.nagged = false; } });
+}
+/* 周期任务生成下一期（与 App 端同一套日期算法：day/week/month 平移 + 对齐） */
+function nextDueSrv(t, nowMs){
+  const r = t.repeat, DAY = 864e5;
+  const advance = d => {
+    if (r.unit === 'day') return d + r.n * DAY;
+    if (r.unit === 'week') { let x = d + r.n * 7 * DAY; if (r.on) { const w = new Date(x).getUTCDay() || 7; x += ((r.on - w + 7) % 7) * DAY; } return x; }
+    const dt = new Date(d), day = r.on || dt.getDate();
+    const nm = new Date(dt.getUTCFullYear(), dt.getUTCMonth() + r.n, 1);
+    const last = new Date(nm.getUTCFullYear(), nm.getUTCMonth() + 1, 0).getDate();
+    return Date.UTC(nm.getUTCFullYear(), nm.getUTCMonth(), Math.min(day, last), dt.getUTCHours(), dt.getUTCMinutes());
+  };
+  let due = Number(t.due) || nowMs, guard = 0;
+  while (due < nowMs && guard++ < 400) due = advance(due);
+  return guard >= 400 ? advance(nowMs) : due;
+}
+/* 计划预览：不动数据，把每条动作翻译成人话（悬浮窗里逐条展示，用户确认才执行） */
+function applyPreview(tasks, actions){
+  const nowMs = Date.now(), DAY = 864e5, out = [];
+  const zh = ms => { const d = new Date(Number(ms)); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  for (const a of actions) {
+    const t = tasks.find(x => x.id === a.id);
+    if (!t) { out.push('？任务不在了：' + a.id); continue; }
+    if (a.act === 'complete') out.push(`✓ 完成「${t.title}」${t.repeat ? '（周期：完成后自动生成下一期）' : ''}`);
+    else if (a.act === 'drop') out.push(`✗ 取消「${t.title}」`);
+    else if (a.act === 'shift') out.push(`→「${t.title}」延后 ${a.arg} 天（${zh((Number(t.due) || nowMs) + (+a.arg) * DAY)}）`);
+    else if (a.act === 'move') out.push(`→「${t.title}」改到 ${zh(Date.parse(a.arg))}`);
+  }
+  return out;
+}
+/* 执行计划：改的是云端数据（与 App 同一份），App 下次 pull 会拿到一样的结果 */
+function applyPlan(d, actions){
+  const nowMs = Date.now(), out = [];
+  const fmt = ms => new Date(Number(ms)).toISOString();
+  for (const a of actions) {
+    const t = d.tasks.find(x => x.id === a.id);
+    if (!t) { out.push('任务不在了：' + a.id); continue; }
+    if (a.act === 'complete') {
+      (t.steps || []).forEach(s => s.done = true);
+      out.push(`✓「${t.title}」标记完成`);
+      if (t.repeat && /^(day|week|month)$/.test(t.repeat.unit)) {                    // 周期任务：完成即生成下一期
+        const nd = nextDueSrv(t, nowMs), shift = nd - (Number(t.due) || nowMs);
+        const nt = JSON.parse(JSON.stringify({title: t.title, domain: t.domain, people: t.people, place: t.place,
+          prep: t.prep, due: nd, steps: t.steps, raw: t.raw, repeat: t.repeat}));
+        nt.id = 'T' + nowMs.toString(36) + Math.random().toString(36).slice(2, 5);
+        nt.created = nowMs;
+        nt.steps = (nt.steps || []).map(s => ({...s, done: false, notified: false, nagged: false,
+          due: (Number(s.due) || 0) + shift, remind: (Number(s.remind) || 0) + shift}));
+        d.tasks.push(nt);
+        out.push(`↻ 已生成下一期：${fmt(nt.due).slice(0, 16)}`);
+      }
+    } else if (a.act === 'drop') {
+      d.deleted = (d.deleted || []).concat([t.id]);
+      out.push(`✗「${t.title}」已取消`);
+    } else if (a.act === 'shift') {
+      shiftTask(t, +a.arg * 864e5);
+      out.push(`→「${t.title}」延后 ${a.arg} 天：${fmt(t.due).slice(0, 16)}`);
+    } else if (a.act === 'move') {
+      shiftTask(t, Date.parse(a.arg) - (Number(t.due) || nowMs));
+      out.push(`→「${t.title}」改到 ${fmt(t.due).slice(0, 16)}`);
+    }
+  }
+  return out;
+}
+
 /* ---------- HTTP ---------- */
 function send(res, code, obj){
   res.writeHead(code, {'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*',
@@ -559,6 +704,46 @@ http.createServer(async (req, res) => {
       const r = await parse(text.slice(0, 2000), String(b.now || new Date().toISOString()), !!b.adjust);
       if (u) r.user = u.username;
       return send(res, 200, r);
+    } catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  /* ---- 指挥台：判断意图；plan 先返回预览，确认后才执行 ---- */
+  if (url === '/api/command' && req.method === 'POST') {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '指挥台需要登录账号（本地模式会自动按普通登记处理）'});
+    try {
+      const b = await readBody(req), text = String(b.text || '').trim().slice(0, 500);
+      if (!text) return send(res, 400, {error: 'text 为空'});
+      useQuota(u);
+      const d = readUserData(u);
+      const c = await classify(text, String(b.now || new Date().toISOString()), d.tasks);
+      const kind = ['new', 'plan', 'reply'].includes(c.kind) ? c.kind : 'new';
+      if (kind === 'plan') {
+        const actions = sanitizePlan(c, d.tasks);
+        if (!actions.length) return send(res, 200, {kind: 'reply', answer: c.answer || '当前任务列表里没有对得上的任务，要不要直接记下来？'});
+        const planId = crypto.randomBytes(9).toString('hex');
+        PLANS.set(planId, {uid: u.id, actions, exp: Date.now() + 10 * 6e4});
+        if (PLANS.size > 500) { const cut = Date.now() - 6e5; for (const [k, v] of PLANS) if (v.exp < cut) PLANS.delete(k); }
+        return send(res, 200, {kind, planId, summary: String(c.summary || '').slice(0, 100),
+          preview: applyPreview(d.tasks, actions)});
+      }
+      if (kind === 'reply') return send(res, 200, {kind, answer: String(c.answer || '').slice(0, 600)});
+      console.log(`[command] ${u.username}: new`);
+      return send(res, 200, {kind});
+    } catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/command' && req.method === 'PUT') {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '没登录或登录已过期'});
+    try {
+      const b = await readBody(req), p = PLANS.get(String(b.planId || ''));
+      if (!p || p.uid !== u.id) return send(res, 404, {error: '计划不存在'});
+      if (Date.now() > p.exp) { PLANS.delete(String(b.planId)); return send(res, 410, {error: '计划已过期（10 分钟内有效），请再说一次'}); }
+      PLANS.delete(String(b.planId));
+      const d = readUserData(u);
+      const results = applyPlan(d, p.actions);
+      writeUserData(u, d.tasks, d.deleted);
+      console.log(`[command] ${u.username}: 执行 ${p.actions.length} 项`);
+      return send(res, 200, {ok: true, results});
     } catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   send(res, 404, {error: 'not found'});

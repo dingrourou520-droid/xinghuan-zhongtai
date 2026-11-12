@@ -21,11 +21,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 
 /**
- * 悬浮球点开的「随手记」小窗：只有输入框 + 语音 + 取消 / 确认，盖在任何 App 上面。
- * 确认后交给 {@link Inbox} 后台拆解，不打开主界面。
+ * 悬浮球点开的指挥台小窗：输入框 + 语音 + 取消 / 确认，盖在任何 App 上面。
+ * 提交先经 {@link Cmd} 判断：新任务走 {@link Inbox} 原登记链路（体验不变）；
+ * 指挥现有任务（推迟/完成/取消）就地亮计划、确认才执行；问情况直接在窗里答。
  */
 final class QuickCapture {
     private static final int BG = 0xF20A111E, LINE = 0x5545E6F5, CYAN = 0xFF45E6F5, DIM = 0xFF8A97AD, RED = 0xFFFF4D5E;
@@ -35,8 +38,11 @@ final class QuickCapture {
     private final Runnable onClose;
     private FrameLayout root;
     private EditText input;
-    private TextView hint, mic;
+    private TextView hint, mic, ok;
     private Dictate dictate;                                         // 连续听写会话
+    private boolean busy;                                           // 一句话正在云端判断中
+    private String planId;                                          // 待确认的操作计划（指挥台）
+    private static final java.util.concurrent.ExecutorService CMD = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     QuickCapture(Context c, WindowManager wm, Runnable onClose) { this.c = c; this.wm = wm; this.onClose = onClose; }
 
@@ -87,13 +93,21 @@ final class QuickCapture {
         input.setMinLines(3); input.setMaxLines(7); input.setGravity(Gravity.TOP | Gravity.START);
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
         input.setBackground(box(0xFF050A14, LINE, 8));
+        /* 用户一改字，就撤掉挂起的执行计划——避免「改了话术却执行了旧计划」 */
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void afterTextChanged(android.text.Editable s) { clearPlan(); }
+        });
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
         ilp.topMargin = dp(10);
         card.addView(input, ilp);
 
         hint = new TextView(c);
         hint.setTextColor(DIM); hint.setTextSize(12);
-        hint.setText("确认后在后台拆解，完成会在通知栏告诉你");
+        hint.setMaxLines(12);                                       // 回答/计划预览可能较长：限行可滚动
+        hint.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
+        hint.setText("说一件事、指挥任务、或问情况——AI 都接得住");
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
         hlp.topMargin = dp(8);
         card.addView(hint, hlp);
@@ -105,8 +119,8 @@ final class QuickCapture {
         View gap = new View(c);
         TextView cancel = button("取消", DIM, false);
         cancel.setOnClickListener(v -> close());
-        TextView ok = button("确认", CYAN, true);
-        ok.setOnClickListener(v -> submit());
+        ok = button("确认", CYAN, true);
+        ok.setOnClickListener(v -> { if (planId != null) executePlan(); else submit(); });
         row.addView(mic);
         row.addView(gap, new LinearLayout.LayoutParams(0, 1, 1));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
@@ -135,12 +149,91 @@ final class QuickCapture {
         }, 150);
     }
 
+    /* 指挥台提交：先让云端判断是新任务、还是指挥现有任务、还是问情况。
+       · 新任务/没登录/本地模式 → 走原来的 Inbox 登记链路，体验一点不变
+       · 指挥 → 就地展示操作计划，点「执行」才生效
+       · 问情况 → 直接在窗里给答案，可以继续问 */
     private void submit() {
+        if (busy) return;
         String text = input.getText().toString().trim();
         if (text.isEmpty()) { hint.setText("先说点什么，再点确认"); hint.setTextColor(RED); return; }
-        close();                                               // 悬浮窗缩回悬浮球，不打断当前用的 App
-        Inbox.submit(c, text);                                 // 云端后台拆解 → 收件箱 → 通知栏告知，App 下次打开自动导入
+        busy = true;
+        if (ok != null) ok.setEnabled(false);
+        hint.setText("在想了：是新任务，还是要指挥现有任务…"); hint.setTextColor(DIM);
+        final String t = text;
+        CMD.execute(() -> {
+            try {
+                final JSONObject j = Cmd.post(c, t);
+                if (root == null) return;                        // 窗口已关：丢弃
+                root.post(() -> onClassified(j, t));
+            } catch (Cmd.HttpError e) {
+                if (e.status == 401 && root != null) {           // 没登录/本地模式：指挥台不可用，直接走普通登记
+                    root.post(() -> { close(); Inbox.submit(c, t);
+                        Toast.makeText(c, "已记下，AI 在后台拆解，完成会在通知栏告诉你", Toast.LENGTH_SHORT).show(); });
+                } else if (root != null) root.post(() -> fail("云端说：" + e.getMessage()));
+            } catch (Exception e) {
+                if (root != null) root.post(() -> fail("连不上云端：" + e.getMessage()));
+            }
+        });
+    }
+
+    private void fail(String msg) {
+        if (root == null || hint == null) return;                // 窗口已关：结果丢弃
+        busy = false;
+        if (ok != null) ok.setEnabled(true);
+        hint.setText(msg + "。可以再点「确认」重试，或点「取消」");
+        hint.setTextColor(RED);
+    }
+
+    private void onClassified(JSONObject j, String text) {
+        if (root == null || hint == null) return;                // 窗口已关：结果丢弃
+        busy = false;
+        if (ok != null) ok.setEnabled(true);
+        String kind = j.optString("kind", "new");
+        if ("reply".equals(kind)) {                              // 问情况：窗里直接给答案，可以接着问
+            input.setText("");
+            input.requestFocus();
+            hint.setText(j.optString("answer", ""));
+            hint.setTextColor(CYAN);
+            return;
+        }
+        if ("plan".equals(kind)) {                               // 指挥任务：先亮计划，确认才执行
+            planId = j.optString("planId", "");
+            StringBuilder sb = new StringBuilder("计划 · ").append(j.optString("summary", "将做以下调整"));
+            org.json.JSONArray pv = j.optJSONArray("preview");
+            if (pv != null) for (int i = 0; i < pv.length(); i++) sb.append('\n').append(pv.optString(i));
+            sb.append("\n点「执行」生效，「取消」则什么都不动");
+            hint.setText(sb); hint.setTextColor(CYAN);
+            if (ok != null) ok.setText("执行");
+            return;
+        }
+        close();                                                 // 新任务：原登记链路，一行不变
+        Inbox.submit(c, text);
         Toast.makeText(c, "已记下，AI 在后台拆解，完成会在通知栏告诉你", Toast.LENGTH_SHORT).show();
+    }
+
+    private void executePlan() {
+        final String pid = planId;
+        clearPlan();
+        if (pid == null || pid.isEmpty()) return;
+        close();                                                 // 缩回悬浮球，后台执行
+        Toast.makeText(c, "已确认，正在执行…", Toast.LENGTH_SHORT).show();
+        CMD.execute(() -> {
+            try {
+                JSONObject r = Cmd.confirm(c, pid);
+                Cmd.notifyDone(c, r.optJSONArray("results"));
+            } catch (Exception e) {
+                Cmd.notifyFail(c, e.getMessage());
+            }
+            FloatBubblePlugin.cloudChanged();                    // 前端活着就立刻拉云端同步、重排提醒
+        });
+    }
+
+    /** 撤掉挂起的执行计划（用户改了输入、或执行完） */
+    private void clearPlan() {
+        if (planId == null) return;
+        planId = null;
+        if (ok != null) ok.setText("确认");
     }
 
     /** 系统语音识别：连续听写，说久了不断；再点一次停止 */
@@ -174,7 +267,8 @@ final class QuickCapture {
         if (dictate != null) { dictate.destroy(); dictate = null; }
         if (mic != null) { mic.setText("● 语音"); mic.setTextColor(CYAN); }
         if (root != null) { try { wm.removeView(root); } catch (Exception ignored) { } }
-        root = null; input = null; hint = null; mic = null;
+        root = null; input = null; hint = null; mic = null; ok = null;
+        planId = null; busy = false;
         onClose.run();
     }
 }
