@@ -85,10 +85,13 @@ public class FloatBubblePlugin extends Plugin {
         call.resolve();
     }
 
-    /** 前端把接下来的提醒列表全量交给原生排精确闹钟：[{id, at, title, body, taskId}]，到点底部弹卡片 + 通知 */
+    /** 前端把提醒全量交给原生：list=[{id,at,title,body,taskId,kind?,buttons?}] 到点底部弹卡片+通知；
+     *  brief=每日晨报文本、briefOn=开关（8 点闹钟），围栏类提醒走 GeoNote 插件 */
     @PluginMethod public void setReminders(PluginCall call) {
         String list = call.hasOption("list") && call.getArray("list") != null ? call.getArray("list").toString() : "[]";
-        Reminders.set(getContext(), list);
+        String brief = call.hasOption("brief") ? call.getString("brief", "") : "";
+        boolean briefOn = call.hasOption("briefOn") ? Boolean.TRUE.equals(call.getBoolean("briefOn")) : true;
+        Reminders.set(getContext(), list, brief == null ? "" : brief, briefOn);
         call.resolve();
     }
 }

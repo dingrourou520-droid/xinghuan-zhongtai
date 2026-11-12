@@ -15,18 +15,23 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+
 /**
  * 提醒的屏幕底部弹出卡片：盖在任何 App 上，从底下滑上来，15 秒自动消失。
  * 点卡片 = 打开 App 直达该任务；点「知道了」= 只关掉。
+ * 逾期追问（actions 非空）：卡片上多排按钮（完成了 / 改天 / 不办了），点了带着动作串打开 App 由前端处理。
  */
 final class ReminderPopup {
-    private static final int BG = 0xF20A111E, LINE = 0x5545E6F5, CYAN = 0xFF45E6F5, DIM = 0xFF8A97AD;
+    private static final int BG = 0xF20A111E, LINE = 0x5545E6F5, CYAN = 0xFF45E6F5, DIM = 0xFF8A97AD, RED = 0xFFFF4D5E;
 
     private static LinearLayout wrap;                              // 同一时刻只留一张，新的顶掉旧的
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static final Runnable hide = ReminderPopup::dismiss;
 
-    static void show(Context c, String title, String body, String taskId) {
+    static void show(Context c, String title, String body, String taskId) { show(c, title, body, taskId, null); }
+
+    static void show(Context c, String title, String body, String taskId, String actionsJson) {
         if (!Settings.canDrawOverlays(c)) return;                  // 没悬浮窗权限就只走通知
         try {
             dismiss();                                             // 顶掉上一张
@@ -69,8 +74,43 @@ final class ReminderPopup {
             bp.topMargin = 4 * dp;
             card.addView(b, bp);
 
+            /* 逾期追问的动作按钮排 */
+            JSONArray acts = null;
+            if (actionsJson != null && !actionsJson.isEmpty()) { try { acts = new JSONArray(actionsJson); } catch (Exception ignored) { } }
+            if (acts != null && acts.length() > 0) {
+                LinearLayout row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.topMargin = 10 * dp;
+                for (int i = 0; i < acts.length(); i++) {
+                    final String label = acts.optJSONObject(i) == null ? "" : acts.optJSONObject(i).optString("label");
+                    final String act = acts.optJSONObject(i) == null ? "" : acts.optJSONObject(i).optString("act");
+                    if (label.isEmpty()) continue;
+                    TextView btn = new TextView(c);
+                    btn.setText(label); btn.setTextSize(13);
+                    boolean danger = label.contains("不办");
+                    btn.setTextColor(danger ? RED : CYAN);
+                    btn.setPadding(14 * dp, 8 * dp, 14 * dp, 8 * dp);
+                    btn.setGravity(Gravity.CENTER);
+                    GradientDrawable bb = new GradientDrawable();
+                    bb.setColor(0x00000000); bb.setCornerRadius(8 * dp); bb.setStroke(dp, danger ? (int)RED : LINE);
+                    btn.setBackground(bb);
+                    btn.setOnClickListener(v -> {
+                        dismiss();
+                        Intent x = new Intent(c, MainActivity.class)
+                                .putExtra(BubbleService.EXTRA_ACTION, act)
+                                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        try { c.startActivity(x); } catch (Exception ignored) { }
+                    });
+                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, -2, 1);
+                    if (i > 0) blp.leftMargin = 8 * dp;
+                    row.addView(btn, blp);
+                }
+                card.addView(row, rp);
+            }
+
             TextView ok = new TextView(c);
-            ok.setText("知道了");
+            ok.setText(acts != null ? "稍后再说" : "知道了");
             ok.setTextColor(DIM); ok.setTextSize(13); ok.setPadding(0, 10 * dp, 0, 0);
             ok.setOnClickListener(v -> dismiss());
             card.addView(ok);
@@ -89,7 +129,7 @@ final class ReminderPopup {
             card.setTranslationY(280 * dp);                        // 从屏幕底滑上来
             ObjectAnimator.ofFloat(card, "translationY", 280 * dp, 0).setDuration(260).start();
 
-            h.postDelayed(hide, 15000);                            // 15 秒自动消失
+            h.postDelayed(hide, acts != null ? 60000 : 15000);     // 追问卡片留 1 分钟，普通 15 秒
         } catch (Exception ignored) { }
     }
 

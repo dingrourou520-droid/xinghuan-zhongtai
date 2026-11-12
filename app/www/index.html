@@ -430,7 +430,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="field"><label>访问口令（用手机扫电脑上的配对码自动填入，或长按输入框粘贴）</label><input id="apiTok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"><small id="tokHint" class="tokhint"></small></div>
   <div class="cap-row"><button class="btn" id="btnTest">测试连接</button><span class="cap-hint" id="testHint">双核：A = glm-4-plus 主力，B = glm-4-flash 兜底；都连不上时用本地规则</span></div>
   <div class="field"><label>后台悬浮球与提醒</label></div>
-  <div class="cap-row" style="flex-wrap:wrap;margin-top:0"><button class="btn" id="btnOverlay">悬浮窗权限</button><button class="btn" id="btnBattery">电池白名单</button><button class="btn" id="btnNotify">通知权限</button><button class="btn" id="btnBubble">悬浮球：开</button></div>
+  <div class="cap-row" style="flex-wrap:wrap;margin-top:0"><button class="btn" id="btnOverlay">悬浮窗权限</button><button class="btn" id="btnBattery">电池白名单</button><button class="btn" id="btnNotify">通知权限</button><button class="btn" id="btnBubble">悬浮球：开</button><button class="btn" id="btnBrief">晨报：开</button></div>
   <div class="note" id="permNote">国产手机要同时打开「悬浮窗」「自启动」「后台运行 / 电池不优化」，提醒和悬浮球才不会被系统杀掉。</div>
   <div class="field"><label>版本与更新</label></div>
   <div class="cap-row" style="margin-top:0"><button class="btn" id="btnUpd">检查更新</button><span class="cap-hint" id="verHint">当前版本 —</span></div>
@@ -636,8 +636,24 @@ function parseClause(text, base){
   [...tm.hit, ...(text.match(RE_PREP) || [])].forEach(h => title = title.replace(h, ''));
   title = title.replace(/^(之前|以前|前)/, '').replace(/^(记得|提醒我|帮我|要|需要|得|我要)/, '').replace(/^[，,\s]+|[，,。\s]+$/g, '').replace(/[，,]{2,}/g, '，');
   if (title.length > 22) title = title.slice(0, 21) + '…';
-  return {title: title || text.slice(0, 16), domain: classify(text), people, place: places[0] || '', prep: uniq(prep), due: tm.ts, timeFound: tm.found,
+  return {title: title || text.slice(0, 16), domain: classify(text), people, place: places[0] || '', prep: uniq(prep), due: tm.ts, timeFound: tm.found, repeat: localRepeat(text),
           spans: {people, time: tm.hit, place: places, prep: uniq(prep)}};
+}
+/* 本地规则的周期识别（云端不可用时的兜底）：每天 / 每N天 / 每周X / 每N周 / 每月X号 */
+function localRepeat(text){
+  let m = text.match(/每隔?(\d+|[一二两三四五六七八九十]+)天/);
+  if (m) return {unit: 'day', n: cnNum(m[1]) || 1};
+  if (/每天|每日/.test(text)) return {unit: 'day', n: 1};
+  m = text.match(/每隔?(\d+|[一二两三四五六七八九十]+)[个]?周(?:[的星期]*([一二三四五六日天]))?/);
+  if (m) return {unit: 'week', n: cnNum(m[1]) || 1, on: m[2] ? (m[2] === '日' || m[2] === '天' ? 7 : '一二三四五六'.indexOf(m[2]) + 1) : null};
+  m = text.match(/每[个]?月(?:(\d{1,2})[号日]?)?/);
+  if (m && /每[个]?月/.test(text)) return {unit: 'month', n: 1, on: m[1] ? +m[1] : null};
+  return null;
+}
+function cnNum(s){
+  if (/^\d+$/.test(s)) return +s;
+  const map = {'一': 1, '两': 2, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10};
+  return map[s[0]] || 0;
 }
 
 function buildSteps(t, base){
@@ -685,7 +701,7 @@ function asOneTask(list, text){
   return {
     title: `${list[0].title} 等 ${list.length} 项`, domain: Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0],
     people: uniq(list.flatMap(t => t.people)), place: uniq(list.map(t => t.place))[0] || '', prep: uniq(list.flatMap(t => t.prep)),
-    due: Math.max(...list.map(t => t.due)), timeFound: list.some(t => t.timeFound !== false), steps,
+    due: Math.max(...list.map(t => t.due)), timeFound: list.some(t => t.timeFound !== false), steps, repeat: (list.find(t => t.repeat) || {}).repeat || null,
     spans: ['people', 'time', 'place', 'prep'].reduce((o, k) => (o[k] = uniq(list.flatMap(t => (t.spans && t.spans[k]) || [])), o), {}), raw: text
   };
 }
@@ -730,6 +746,10 @@ function normalize(j, text){
     t.people = t.people || []; t.prep = t.prep || []; t.place = t.place || '';
     t.due = t.due ? +new Date(t.due) : base + DAY;
     t.raw = t.raw || text;
+    /* 周期：服务端给了就用（本地规则兜底时 parseClause 已生成） */
+    if (t.repeat && /^(day|week|month)$/.test(t.repeat.unit)) {
+      t.repeat = {unit: t.repeat.unit, n: Math.max(1, +t.repeat.n || 1), on: (t.repeat.on >= 1 && t.repeat.on <= 31) ? +t.repeat.on : null};
+    } else t.repeat = null;
     t.spans = t.spans || {people: t.people, time: [], place: t.place ? [t.place] : [], prep: t.prep};
     t.steps = (t.steps && t.steps.length ? t.steps.map(s => ({t: s.t || s.title, due: s.due ? +new Date(s.due) : t.due, main: !!s.main, ...(s.sub ? {sub: String(s.sub)} : {})}))
       : buildSteps(t, base)).map(s => ({...s, done: false, remind: remindAt(s), notified: false}));
@@ -762,10 +782,37 @@ function seed(){
 const isDemo = t => t.demo || SAMPLES.includes(t.raw) || DEMO.includes(t.raw) || t.raw === '对接设计院出图纸变更单';
 function addTask(t, quiet){
   const o = {id: 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: t.title, domain: t.domain, people: t.people, place: t.place,
-             prep: t.prep, due: t.due, steps: t.steps, raw: t.raw, created: Date.now()};
+             prep: t.prep, due: t.due, steps: t.steps, raw: t.raw, repeat: t.repeat || null, created: Date.now()};
   tasks.push(o);
   if (!quiet) { save(); burst(o); }
   return o;
+}
+/* 周期文字：↻ 每天 / 每周X / 每月X号 / 每N天 */
+const WEEK_ZH = ['', '一', '二', '三', '四', '五', '六', '日'];
+function repeatText(r){
+  if (!r) return '';
+  if (r.unit === 'day') return r.n === 1 ? '每天' : `每 ${r.n} 天`;
+  if (r.unit === 'week') return (r.n === 1 ? '每周' : `每 ${r.n} 周`) + (r.on ? WEEK_ZH[r.on] : '');
+  if (r.unit === 'month') return (r.n === 1 ? '每月' : `每 ${r.n} 月`) + (r.on ? ` ${r.on} 号` : '');
+  return '周期';
+}
+/* 算下一期的时间点（从 due 平移；过了太久就从现在起算，避免生成一个已经过期的任务） */
+function nextDueOf(t){
+  const r = t.repeat;
+  let due = t.due, guard = 0;
+  const advance = d => {
+    if (r.unit === 'day') return d + r.n * DAY;
+    if (r.unit === 'week') { let x = d + r.n * 7 * DAY; if (r.on) { const w = new Date(x).getDay() || 7; x += ((r.on - w + 7) % 7) * DAY; } return x; }
+    /* month：取下一期同几号（on 优先），月天数不够就取当月最后一天 */
+    const dt = new Date(d), m = dt.getDate(), day = r.on || m;
+    const nm = new Date(dt.getFullYear(), dt.getMonth() + r.n, 1);
+    const last = new Date(nm.getFullYear(), nm.getMonth() + 1, 0).getDate();
+    return new Date(nm.getFullYear(), nm.getMonth(), Math.min(day, last), dt.getHours(), dt.getMinutes()).getTime();
+  };
+  const now = Date.now();
+  while (due < now && guard++ < 400) due = advance(due);       // 已经过期很多期：跳到未来最近的一期
+  if (guard >= 400) return advance(now);
+  return due;
 }
 const save = () => { store.set(taskKey(), tasks); if (NATIVE) scheduleNative(); if (isCloud()) schedulePush(); };
 const pct = t => t.steps.filter(s => s.done).length / t.steps.length;
@@ -1087,7 +1134,7 @@ function renderAllTasks(){
     ${DOM.map((d, i) => `<button class="fchip${filter === i ? ' on' : ''}" style="--c:${d.col}" data-df="${i}">${d.zh}</button>`).join('')}</div>` +
     (L.length ? L.map(t => { const col = DOM[DI[t.domain]].col, ns = nextStep(t), hasSub = !!subsOf(t)[0], ex = hasSub && expanded.has(t.id);
       return `<div class="card${hasSub ? ' has-sub' : ''}${ex ? ' ex' : ''}" style="--c:${col}" ${hasSub ? 'data-exp' : 'data-open'}="${t.id}"><h4>${esc(t.title)}</h4><span class="pct">${Math.round(pct(t) * 100)}%</span>
-      <div class="meta">${DOM[DI[t.domain]].zh}${subsOf(t)[0] ? ` · ${subsOf(t).length} 个子任务` : ''}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
+      <div class="meta">${DOM[DI[t.domain]].zh}${t.repeat ? ` · <b style="color:var(--cyan)">↻ ${repeatText(t.repeat)}</b>` : ''}${subsOf(t)[0] ? ` · ${subsOf(t).length} 个子任务` : ''}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
       <div class="meta">${ns ? `下一步：${esc(ns.t)} · ${fmtWhen(ns.due)}` : `完成于 ${fmtWhen(t.doneAt || t.due)}`}</div>
       <div class="steps-mini">${t.steps.map(s => `<i class="${s.done ? 'd' : ''}"></i>`).join('')}</div>
       ${hasSub ? `<div class="subtog">${ex ? '收起' : '展开'} ${subsOf(t).length} 个子任务</div>` : ''}
@@ -1113,10 +1160,11 @@ function openDetail(id, sub){
       <circle cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 27 27)" style="filter:drop-shadow(0 0 4px ${col})"/>
       <text x="27" y="31" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-size="12">${Math.round(p * 100)}%</text></svg></div>
     <dl class="segs" style="--c:${col}">
-      <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span></dd>
+      <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.repeat ? `<b style="color:var(--cyan)"> ↻ ${repeatText(t.repeat)} · 完成自动生成下一期</b>` : ''}</dd>
       <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
-      <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
+      <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
+      ${isDone(t) ? '' : `<dt style="color:${SEG.place.col}">到这附近</dt><dd id="geoRow">${t.geo ? `<span>📍 已设 · ${esc(t.geo.src || '')} · 进半径 ${(t.geo.radius || 300) / 1000 || 0.3} 公里提醒</span> <button class="btn" data-geoclear="${t.id}" style="color:var(--dim)">取消</button>` : `<button class="btn" data-geo="${t.id}" style="color:var(--cyan)">📍 到这附近提醒我</button>`}</dd>`}</dl>
     ${subsOf(t)[0] ? `<div class="subov" style="--c:${col}"><div class="fl">SUBTASKS · ${subsOf(t).length} 个子任务</div>${subInfo(t).map((u, k) => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-jump="${k}"><b>${k + 1}. ${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}</div>` : ''}
     <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
       <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
@@ -1150,8 +1198,10 @@ document.addEventListener('click', e => {
   const jp = e.target.closest('[data-jump]'); if (jp) { const g = $('#detBody .subg')[+jp.dataset.jump]; if (g) { g.classList.add('open'); g.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
   const rs = e.target.closest('[data-resplit]'); if (rs) { resplit(rs.dataset.resplit); return; }
   const ai = e.target.closest('[data-addinfo]'); if (ai) { renderSup(ai.dataset.addinfo); return; }
+  const gg = e.target.closest('[data-geo]'); if (gg) { addGeoReminder(gg.dataset.geo); return; }
+  const gn = e.target.closest('[data-geoclear]'); if (gn) { clearGeoReminder(gn.dataset.geoclear); return; }
   const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
-  const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
+  const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: id}).catch(() => {}); markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
   if (e.target.id === 'tryRemind') { const o = allSteps()[0]; if (o) setTimeout(() => remind(o.t, o.s), 3000); flash('3 秒后弹出提醒（正式版走系统推送）'); }
 });
 async function resplit(id, quiet){
@@ -1203,8 +1253,26 @@ function toggleStep(id, i){
   save();
   if (t.steps[i].done && use3D) Ring3D.pulse(t.id);
   if (t.steps[i].done) pulses.push({kind: 'done', t, u: .6, col: DOM[DI[t.domain]].col});
-  if (isDone(t)) flash(`「${t.title}」全部完成，已归入历史任务`);
+  if (isDone(t)) {
+    if (t.geo) { t.geo = null; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: t.id}).catch(() => {}); }   // 完成的任务不再弹附近提醒
+    if (t.repeat && /^(day|week|month)$/.test(t.repeat.unit)) spawnNext(t);      // 周期任务：完成即生成下一期
+    else flash(`「${t.title}」全部完成，已归入历史任务`);
+  }
   renderAll();
+}
+/* 周期任务生成下一期：日期平移到下一期、步骤重置、新 ID；旧任务留在历史 */
+function spawnNext(t){
+  try {
+    const nd = nextDueOf(t), shift = nd - t.due;
+    const nt = JSON.parse(JSON.stringify({title: t.title, domain: t.domain, people: t.people, place: t.place, prep: t.prep, due: nd, steps: t.steps, raw: t.raw, repeat: t.repeat}));
+    nt.id = 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    nt.created = Date.now();
+    nt.steps = nt.steps.map(s => ({...s, done: false, notified: false, nagged: false,
+      due: s.due + shift, remind: s.remind + shift}));
+    tasks.push(nt);
+    save();
+    flash(`「${t.title}」本期完成 · 已生成下一期：${fmtWhen(nd)}（${repeatText(t.repeat)}）`);
+  } catch(e) { console.warn('生成下一期失败', e); }
 }
 
 /* 录入 */
@@ -1325,7 +1393,7 @@ async function runParse(text, done){
     return `<div class="ptask" style="--c:${col}"><div class="ph"><input value="${esc(t.title)}" data-ti="${ti}" aria-label="任务标题">
       <select data-dom="${ti}">${DOM.map(d => `<option value="${d.k}"${d.k === t.domain ? ' selected' : ''}>${d.zh}</option>`).join('')}</select></div>
       <dl class="segs">
-        <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.timeFound === false ? '<span class="none">（没听到时间，先按默认）</span>' : ''}</dd>
+        <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.timeFound === false ? '<span class="none">（没听到时间，先按默认）</span>' : ''}${t.repeat ? `<b style="color:var(--cyan)"> ↻ ${repeatText(t.repeat)} · 自动续期</b>` : ''}</dd>
         <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
         <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
         <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
@@ -1453,18 +1521,74 @@ async function scheduleNative(){
   const nowTs = Date.now(), list = [];
   tasks.forEach(t => t.steps.forEach((s, i) => { if (!s.done && s.remind > nowTs) list.push({t, s, i}); }));
   list.sort((a, b) => a.s.remind - b.s.remind);
-  const top = list.slice(0, 60);                          // 安卓对单个 App 的闹钟数有限制
-  const sig = top.map(o => `${o.t.id}${o.i}${o.s.remind}${o.s.t}`).join('|');
+  const top = list.slice(0, 55);                          // 留 5 个名额给逾期追问，安卓对单个 App 的闹钟数有限制
+  /* 逾期追问：逾期满 1 天还没完成的步骤，第二天上午 9 点弹「还办吗？」三个按钮，每个步骤只追问一次 */
+  const t9 = new Date(); t9.setHours(9, 0, 0, 0); if (t9 <= nowTs) t9.setTime(t9.getTime() + DAY);
+  const nags = [];
+  for (const t of tasks) for (let i = 0; i < t.steps.length; i++) {
+    const s = t.steps[i];
+    if (s.done || s.nagged || nowTs - s.due < DAY || top.length + nags.length >= 60) continue;
+    nags.push({t, s, i,
+      id: hash(t.id + ':nag' + i) % 2000000000 + 1, at: +t9,
+      title: `逾期了 · ${s.main ? t.title : s.t}`,
+      body: `${fmtWhen(s.due)} 就该做了。还办吗？`});
+  }
+  const sig = top.map(o => `${o.t.id}${o.i}${o.s.remind}${o.s.t}`).join('|') + '|' + nags.map(o => o.id).join(',');
   if (sig === schedSig) return; schedSig = sig;
   try {
     /* 走原生精确闹钟：到点屏幕底部弹卡片 + 状态栏通知兜底（点开直达任务），重启后自动重排 */
-    await P.FloatBubble.setReminders({list: top.map(o => ({
-      id: hash(o.t.id + ':' + o.i) % 2000000000 + 1,
-      at: o.s.remind,
-      title: o.s.main ? `1 小时后截止 · ${o.s.t}` : `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`,
-      body: `${o.s.main ? '截止 ' : ''}${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
-      taskId: o.t.id}))});
+    await P.FloatBubble.setReminders({
+      brief: buildBrief(), briefOn: store.get('nexus.briefOn', true) !== false,
+      list: top.map(o => ({
+        id: hash(o.t.id + ':' + o.i) % 2000000000 + 1,
+        at: o.s.remind,
+        title: o.s.main ? `1 小时后截止 · ${o.s.t}` : `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`,
+        body: `${o.s.main ? '截止 ' : ''}${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
+        taskId: o.t.id})).concat(nags.map(o => ({
+        id: o.id, at: o.at, kind: 'nag', title: o.title, body: o.body, taskId: o.t.id,
+        buttons: [{label: '✓ 完成了', act: `done:${o.t.id}:${o.i}`}, {label: '改天', act: `later:${o.t.id}`}, {label: '不办了', act: `drop:${o.t.id}`}]})))});
+    /* 排程成功才标记 nagged（失败下次重排还会再试，不会丢追问） */
+    if (nags.length) { nags.forEach(o => o.s.nagged = true); store.set(taskKey(), tasks); if (isCloud()) schedulePush(); }
   } catch(e) { schedSig = ''; console.warn('系统提醒排程失败', e); }
+}
+/* 每日晨报文本：今天几个节点 + 最重要三件 + 逾期几件（每天 8 点原生闹钟弹出） */
+function buildBrief(){
+  const d = new Date(), dayEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 24, 0, 0, 0).getTime();
+  const todays = allSteps().filter(x => x.s.due < dayEnd);
+  const late = allSteps().filter(x => x.s.due < Date.now());
+  const top3 = todays.slice(0, 3).map(x => `${x.s.main ? '★' : '·'} ${x.s.t.slice(0, 18)}（${fmtWhen(x.s.due)}）`).join('；');
+  return `今天 ${todays.length} 个节点${late.length ? `，${late.length} 件已逾期` : ''}。${top3 ? '重点：' + top3 : '没有硬性安排，可以推进积压的事'}`;
+}
+/* 地点提醒：优先用服务端地名定位（配了高德 Key），不行就取手机当前 GPS；进范围原生弹底部卡片 */
+async function addGeoReminder(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (!NATIVE || !P.GeoNote) return flash('地点提醒需要安装版 App（浏览器里没有定位服务）');
+  flash('正在定位…');
+  try {
+    let geo = null;
+    if (t.place) {                                          /* 先试 AI 拆出的地名 → 经纬度（服务端要有高德 Key） */
+      try {
+        const r = await fetch(server() + '/api/geo?place=' + encodeURIComponent(t.place), {headers: apiHeaders(), signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined});
+        const j = await r.json();
+        if (j && j.found) geo = {lat: j.lat, lng: j.lng, src: '地名:' + t.place};
+      } catch(e) {}
+    }
+    if (!geo) {                                             /* 退回当前 GPS：人就在现场时用 */
+      const l = await P.GeoNote.fix({timeout: 15000});
+      if (l && l.lat) geo = {lat: l.lat, lng: l.lng, src: '当前位置'};
+      else return flash('没拿到定位：检查 App 的位置权限（设为「始终允许」最准），或到现场再设');
+    }
+    await P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: geo.lat, lng: geo.lng, radius: 300});
+    t.geo = {lat: geo.lat, lng: geo.lng, src: geo.src, radius: 300};
+    save();
+    openDetail(t.id);
+    flash(`已设：到「${t.place || t.title}」附近会弹提醒（${geo.src}）`);
+  } catch(e) { flash('设置失败：' + (e.message || e)); }
+}
+async function clearGeoReminder(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  try { if (NATIVE && P.GeoNote) await P.GeoNote.clear({taskId: id}); } catch(e) {}
+  t.geo = null; save(); openDetail(id); flash('已取消这处的附近提醒');
 }
 function syncBubble(){
   if (!NATIVE || !P.FloatBubble) return;
@@ -1498,6 +1622,10 @@ async function initNative(){
   document.documentElement.classList.add('native');
   $('#btnMin').lastChild.textContent = '收起';
   const LN = P.LocalNotifications;
+  /* 恢复地理围栏：任务上还挂着 geo（换机/重装/系统重启后原生侧没有），重新登记一遍（幂等） */
+  if (P.GeoNote) tasks.filter(t => t.geo && !isDone(t)).forEach(t => {
+    P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: t.geo.lat, lng: t.geo.lng, radius: t.geo.radius || 300}).catch(() => {});
+  });
   if (LN) try {
     await LN.createChannel({id: 'nexus_remind', name: '任务提醒', description: '工作流节点到点提醒', importance: 5, visibility: 1, vibration: true});
     if ((await LN.checkPermissions()).display !== 'granted') await LN.requestPermissions();
@@ -1510,6 +1638,21 @@ async function initNative(){
       const a = String(d.action || '');
       if (a.startsWith('openTask:')) { const id = a.slice(9); if (id) openDetail(id); }   // 提醒卡片 / 通知点进来直达任务
       else if (a.startsWith('quick:')) { const v = a.slice(6).trim(); if (v) quickAdd(v); }  // 悬浮球随手记提交：自动拆解录入
+      else if (a.startsWith('done:')) {                                            // 逾期追问 · 完成了
+        const [, id, si] = a.split(':'), t = tasks.find(x => x.id === id);
+        if (t && t.steps[+si] && !t.steps[+si].done) toggleStep(id, +si);
+        if (t) openDetail(id);
+      }
+      else if (a.startsWith('later:')) {                                           // 逾期追问 · 改天（整体延后 1 天）
+        const id = a.slice(6), t = tasks.find(x => x.id === id);
+        if (t) { t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; s.nagged = false; } }); save(); renderAll(); openDetail(id); flash('已延后 1 天'); }
+      }
+      else if (a.startsWith('drop:')) {                                            // 逾期追问 · 不办了（确认后删除）
+        const id = a.slice(5), t = tasks.find(x => x.id === id);
+        if (t) { openDetail(id); askConfirm('不办了？删除这个任务？', {text: `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。`, ok: '确认删除', danger: true}).then(y => {
+          if (!y) return; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: id}).catch(() => {}); markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); flash('已删除');
+        }); }
+      }
       else openCapture(a === 'voice');
     });
     P.FloatBubble.addListener('inbox', importInbox);
@@ -1766,6 +1909,7 @@ async function refreshPerm(){
     $('#btnBattery').textContent = '电池白名单' + (st.batteryOk ? ' ✓' : ' ✕');
     $('#btnNotify').textContent = '通知权限' + (ln === 'granted' ? ' ✓' : ' ✕');
     $('#btnBubble').textContent = '悬浮球：' + (st.enabled ? '开' : '关');
+    $('#btnBrief').textContent = '晨报：' + (store.get('nexus.briefOn', true) !== false ? '开' : '关');
   } catch(e) {}
 }
 $('#btnSet').onclick = () => { $('#apiUrl').value = server(); $('#apiTok').value = token(); tokHint(); openSheet('#sSet'); refreshPerm(); };
@@ -1818,6 +1962,15 @@ $('#btnBubble').onclick = async () => {
   if (!NATIVE) return onlyApp();
   const st = await P.FloatBubble.status();
   await P.FloatBubble.configure({enabled: !st.enabled}); refreshPerm();
+};
+/* 晨报开关：每天 8 点的今日汇总卡片 */
+$('#btnBrief').onclick = async () => {
+  if (!NATIVE) return onlyApp();
+  const cur = store.get('nexus.briefOn', true) !== false;
+  store.set('nexus.briefOn', !cur);
+  await scheduleNative();                                  // 立刻把新状态同步给原生闹钟
+  refreshPerm();
+  flash(!cur ? '已开启晨报：每天 8 点弹今日安排' : '已关闭晨报');
 };
 $('#btnNotify').onclick = async () => {
   if (NATIVE && P.LocalNotifications) { await P.LocalNotifications.requestPermissions(); return refreshPerm(); }

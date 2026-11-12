@@ -17,6 +17,7 @@ const env = process.env;
 const PORT = +env.PORT || 8787;
 const GLM_URL = env.GLM_URL || 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
 const APP_TOKEN = env.APP_TOKEN || '';                  // 设了就要求 App 带 X-App-Token，防止别人蹭你的额度
+const AMAP_KEY = env.AMAP_KEY || '';                    // 高德 Web 服务 Key（可选）：地点提醒的地名转经纬度。没有就只支持到现场取当前位置
 
 /* ---------- 多用户：账号、令牌、按用户隔离的数据 ---------- */
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
@@ -197,13 +198,15 @@ ${calendar(nowLocal)}
 7. 提醒时间由系统自动计算，不用输出。
 8. spans：从原话里**原样摘抄**的片段（必须是原文子串，用于高亮）：people / time / place / prep 四类。
 9. raw：整段原话。
-10. 输出前自检：JSON 必须合法，括号配对，数组元素之间有逗号，最后不要多余的括号。
+10. 周期性任务：用户说了「每天」「每周X」「每月X号」「每N天」这类会重复的事，输出 repeat 字段：{"unit":"day|week|month","n":<间隔数,默认1>,"on":<day时null; week时1-7周一到周日; month时1-31几号>}。一次性的事（即使说了"下周五"）不输出 repeat 字段。
+11. 输出前自检：JSON 必须合法，括号配对，数组元素之间有逗号，最后不要多余的括号。
 
 ## 只输出 JSON，不要任何解释，格式：
 {"tasks":[{"title":"","domain":"ENG","people":[],"place":"","prep":[],"due":"2026-01-01T09:00:00+08:00","time_found":true,
 "steps":[{"t":"","due":"","main":false}],
 "subs":[{"title":"","domain":"ENG","due":"","steps":[{"t":"","due":"","main":false}]}],
-"spans":{"people":[],"time":[],"place":[],"prep":[]},"raw":""}]}`;
+"spans":{"people":[],"time":[],"place":[],"prep":[]},"raw":"",
+"repeat":{"unit":"week","n":1,"on":3}}]}`;
 }
 
 async function callCore(core, text, nowLocal, adjust){
@@ -280,11 +283,23 @@ function clean(data, text, nowMs){
     steps.sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
     const spans = t.spans || {};
     const sub = a => arr(a).filter(x => text.includes(x));        // 只保留真是原文子串的，避免高亮错位
+    /* 周期字段：只接受合法的 day/week/month + 合法 on */
+    let repeat = null;
+    const ru = String(t.repeat && t.repeat.unit || ''), rn = parseInt(t.repeat && t.repeat.n, 10) || 1;
+    if (ru === 'day' && rn >= 1 && rn <= 90) repeat = {unit: 'day', n: rn};
+    else if (ru === 'week' && rn >= 1 && rn <= 26) {
+      const on = parseInt(t.repeat.on, 10);
+      repeat = {unit: 'week', n: rn, on: on >= 1 && on <= 7 ? on : null};
+    }
+    else if (ru === 'month' && rn >= 1 && rn <= 12) {
+      const on = parseInt(t.repeat.on, 10);
+      repeat = {unit: 'month', n: rn, on: on >= 1 && on <= 31 ? on : null};
+    }
     return {
       title: String(t.title || '').trim().slice(0, 30) || text.slice(0, 16),
       domain: domainOf(t, subs),
       people: arr(t.people), place: (Array.isArray(t.place) ? arr(t.place)[0] || '' : String(t.place || '')).trim(), prep: arr(t.prep),
-      due, timeFound: t.time_found !== false, steps,
+      due, timeFound: t.time_found !== false, steps, repeat,
       spans: {people: sub(spans.people), time: sub(spans.time), place: sub(spans.place), prep: sub(spans.prep)},
       raw: String(t.raw || text)
     };
@@ -477,6 +492,24 @@ http.createServer(async (req, res) => {
     const u = authOf(req);
     return send(res, 200, {ok: true, rev: REV, auth: !APP_TOKEN || req.headers['x-app-token'] === APP_TOKEN || !!u,
       users: USERS.users.length, cores: CORES.map(c => ({name: c.name, model: c.model}))});
+  }
+  /* 地名 → 经纬度（高德 Web 服务 API，可选：.env 里配了 AMAP_KEY 才启用；没配就明确告诉客户端）
+     给 App 的「到这附近提醒我」用：AI 拆出的地名可以直接设地理围栏，不用人到现场 */
+  if (url === '/api/geo' && req.method === 'GET') {
+    const u = authOf(req);
+    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
+    const place = String(new URLSearchParams(qs || '').get('place') || '').trim().slice(0, 60);
+    if (!place) return send(res, 400, {error: 'place 为空'});
+    if (!AMAP_KEY) return send(res, 503, {error: '没有配置高德Key', configured: false});
+    try {
+      const r = await fetch(`https://restapi.amap.com/v3/geocode/geo?key=${AMAP_KEY}&address=${encodeURIComponent(place)}`,
+        {signal: AbortSignal.timeout(8000)});
+      const j = await r.json();
+      if (j.status !== '1' || !j.geocodes || !j.geocodes.length) return send(res, 200, {found: false, configured: true});
+      const [lng, lat] = String(j.geocodes[0].location || '').split(',');
+      if (!Number(lat) || !Number(lng)) return send(res, 200, {found: false, configured: true});
+      return send(res, 200, {found: true, configured: true, lat: +lat, lng: +lng, level: j.geocodes[0].level || ''});
+    } catch (e) { return send(res, 502, {error: '高德查询失败：' + e.message, configured: true}); }
   }
   if (url === '/api/parse' && req.method === 'POST') {
     const u = authOf(req);

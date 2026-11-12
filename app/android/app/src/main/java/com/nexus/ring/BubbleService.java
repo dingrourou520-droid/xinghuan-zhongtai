@@ -52,11 +52,15 @@ public class BubbleService extends Service {
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
             // 悬浮球小窗里的语音识别算后台用麦：带上 microphone 类型，否则识别服务报 ERROR_INSUFFICIENT_PERMISSIONS(9)
             // 但服务被系统在「真后台」重启时带 microphone 类型会抛 SecurityException（v0.2.1 球消失的原因）→ 逐级降级
+            // location 类型：悬浮球活着时 App 有后台定位权 → 地理围栏（到这附近提醒）在后台也能触发
             boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (mic) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
             try {
-                startForeground(NOTIF_ID, n, mic ? (type | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) : type);
+                startForeground(NOTIF_ID, n, type);
             } catch (Exception e) {
-                try { startForeground(NOTIF_ID, n, type); } catch (Exception e2) { startForeground(NOTIF_ID, n); }
+                try { startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); } catch (Exception e2) { startForeground(NOTIF_ID, n); }
             }
         }
         else startForeground(NOTIF_ID, n);

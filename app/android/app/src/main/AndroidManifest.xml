@@ -37,7 +37,7 @@
         <service
             android:name=".BubbleService"
             android:exported="false"
-            android:foregroundServiceType="specialUse|microphone">
+            android:foregroundServiceType="specialUse|microphone|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating quick-capture bubble for personal task app" />
@@ -45,6 +45,8 @@
 
         <!-- 任务提醒：精确闹钟到点 → 底部弹出卡片 + 通知兜底；重启后重排 -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <!-- 到这附近提醒：进入地理围栏触发，一次性 -->
+        <receiver android:name=".ProxReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -81,6 +83,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Android 14+ 后台（悬浮球小窗里）用麦克风：前台服务必须带 microphone 类型 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 到这附近提醒：定位 + 地理围栏（前台服务带 location 类型，悬浮球活着时围栏在后台也触发） -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <queries>
         <intent>

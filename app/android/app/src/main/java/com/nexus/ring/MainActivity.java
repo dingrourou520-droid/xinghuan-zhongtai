@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FloatBubblePlugin.class);
         registerPlugin(UpdaterPlugin.class);
         registerPlugin(LongSpeechPlugin.class);
+        registerPlugin(GeoNote.class);
         super.onCreate(savedInstanceState);
         handle(getIntent());
     }
