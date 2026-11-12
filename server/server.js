@@ -18,6 +18,7 @@ const PORT = +env.PORT || 8787;
 const GLM_URL = env.GLM_URL || 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
 const APP_TOKEN = env.APP_TOKEN || '';                  // 设了就要求 App 带 X-App-Token，防止别人蹭你的额度
 const AMAP_KEY = env.AMAP_KEY || '';                    // 高德 Web 服务 Key（可选）：地点提醒的地名转经纬度。没有就只支持到现场取当前位置
+const AMAP_SECRET = env.AMAP_SECRET || '';              // 高德私钥（可选）：Key 开了「数字签名」就必须配，服务端自动加签
 
 /* ---------- 多用户：账号、令牌、按用户隔离的数据 ---------- */
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
@@ -394,6 +395,30 @@ async function serverRelease(req){
   return {ok: true, size: code.length, sha256};
 }
 
+/* ---------- 远程改 .env：电脑端 PUT {"AMAP_KEY":"..."}（只收白名单键）→ 备份 → 合并写入 → 重启生效 ----------
+   以后换高德 Key、调限额都不用登录服务器：node deploy/set-env.js AMAP_KEY=xxx AMAP_SECRET=yyy */
+const ENV_KEYS = ['AMAP_KEY', 'AMAP_SECRET'];
+async function envRelease(req){
+  if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
+  const b = await readBody(req);
+  const upd = {};
+  for (const k of ENV_KEYS) if (Object.prototype.hasOwnProperty.call(b, k)) upd[k] = String(b[k]).trim().slice(0, 200);
+  if (!Object.keys(upd).length) throw Object.assign(new Error('没有可更新的键（只支持：' + ENV_KEYS.join('、') + '）'), {status: 400});
+  const f = path.join(__dirname, '.env');
+  let lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/) : [];
+  if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak');                       // 出问题可在服务器上 mv .env.bak .env 回退
+  for (const [k, v] of Object.entries(upd)) {
+    const re = new RegExp('^\\s*#?\\s*' + k + '\\s*=');                        // 顺带把注释掉的示例行替换成生效行
+    const i = lines.findIndex(l => re.test(l));
+    if (i >= 0) lines[i] = k + '=' + v; else lines.push(k + '=' + v);
+  }
+  lines = lines.filter((l, i) => !(l === '' && lines[i - 1] === ''));          // 别堆空行
+  fs.writeFileSync(f, lines.join('\n').replace(/\s+$/, '\n'), {mode: 0o600});
+  console.log('[env-release] 更新了 ' + Object.keys(upd).join(',') + '，即将重启');
+  setTimeout(() => process.exit(0), 300);               // 重启后 loadEnv 读到新值
+  return {ok: true, updated: Object.keys(upd)};
+}
+
 /* ---------- 账号相关接口 ---------- */
 function clientIp(req){ return String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/, ''); }
 function publicUser(u){ return {id: u.id, name: u.username, created: u.created, limit: USER_DAILY_LIMIT}; }
@@ -455,6 +480,10 @@ http.createServer(async (req, res) => {
     try { return send(res, 200, await serverRelease(req)); }
     catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
+  if (url === '/api/env-release' && req.method === 'PUT') {
+    try { return send(res, 200, await envRelease(req)); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
   /* ---- 账号 ---- */
   if (url === '/api/auth/register' && req.method === 'POST') {
     try { return send(res, 200, await apiRegister(req)); }
@@ -494,7 +523,9 @@ http.createServer(async (req, res) => {
       users: USERS.users.length, cores: CORES.map(c => ({name: c.name, model: c.model}))});
   }
   /* 地名 → 经纬度（高德 Web 服务 API，可选：.env 里配了 AMAP_KEY 才启用；没配就明确告诉客户端）
-     给 App 的「到这附近提醒我」用：AI 拆出的地名可以直接设地理围栏，不用人到现场 */
+     给 App 的「到这附近提醒我」用：AI 拆出的地名可以直接设地理围栏，不用人到现场。
+     配了 AMAP_SECRET（私钥）就按高德官方算法自动加数字签名：参数按 key 升序拼成 k1=v1&k2=v2 再接私钥取 md5。
+     高德返回异常时把 infocode 透传出去，客户端/运维能看到真实原因（10009=Key 绑定的平台不是「Web服务」） */
   if (url === '/api/geo' && req.method === 'GET') {
     const u = authOf(req);
     if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
@@ -502,10 +533,17 @@ http.createServer(async (req, res) => {
     if (!place) return send(res, 400, {error: 'place 为空'});
     if (!AMAP_KEY) return send(res, 503, {error: '没有配置高德Key', configured: false});
     try {
-      const r = await fetch(`https://restapi.amap.com/v3/geocode/geo?key=${AMAP_KEY}&address=${encodeURIComponent(place)}`,
-        {signal: AbortSignal.timeout(8000)});
+      const params = {key: AMAP_KEY, address: place};    // 签名要用未编码的原值
+      if (AMAP_SECRET) params.sig = crypto.createHash('md5')
+        .update(Object.keys(params).sort().map(k => k + '=' + params[k]).join('&') + AMAP_SECRET)
+        .digest('hex');
+      const qsAmap = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+      const r = await fetch('https://restapi.amap.com/v3/geocode/geo?' + qsAmap, {signal: AbortSignal.timeout(8000)});
       const j = await r.json();
-      if (j.status !== '1' || !j.geocodes || !j.geocodes.length) return send(res, 200, {found: false, configured: true});
+      const amapErr = (j && j.status !== '1') ? {info: j.info || '', infocode: j.infocode || ''} : null;
+      if (amapErr) return send(res, 200, {found: false, configured: true, amap: amapErr,
+        hint: amapErr.infocode === '10009' ? '这个高德Key绑定的不是「Web服务」平台，去高德控制台建一个 Web服务 类型的Key' : ''});
+      if (!j.geocodes || !j.geocodes.length) return send(res, 200, {found: false, configured: true});
       const [lng, lat] = String(j.geocodes[0].location || '').split(',');
       if (!Number(lat) || !Number(lng)) return send(res, 200, {found: false, configured: true});
       return send(res, 200, {found: true, configured: true, lat: +lat, lng: +lng, level: j.geocodes[0].level || ''});
