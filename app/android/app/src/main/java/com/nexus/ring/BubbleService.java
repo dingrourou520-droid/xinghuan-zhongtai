@@ -61,7 +61,12 @@ public class BubbleService extends Service {
         }
         else startForeground(NOTIF_ID, n);
         if (view == null) { h.removeCallbacks(show); h.postDelayed(show, SHOW_DELAY); }
-        else view.setBadge(p.getInt("badge", 0));
+        else {
+            view.setBadge(p.getInt("badge", 0));
+            /* 自愈：随手记小窗异常崩掉时球被留在 INVISIBLE，服务还活着就再也看不到 → 每次启动检查恢复 */
+            if (view.getVisibility() != android.view.View.VISIBLE && (cap == null || !cap.isOpen()))
+                view.setVisibility(android.view.View.VISIBLE);
+        }
         return START_STICKY;                                    // 清理后台杀掉进程后，系统自动重启服务，球回来
     }
 
@@ -77,22 +82,57 @@ public class BubbleService extends Service {
     }
 
     private void addBubble() {
-        if (view != null || !Settings.canDrawOverlays(this)) return;
-        wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int size = Math.round(64 * dm.density);
-        SharedPreferences p = FloatBubblePlugin.prefs(this);
-        lp = new WindowManager.LayoutParams(size, size,
-                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = p.getInt("x", dm.widthPixels - size);
-        lp.y = p.getInt("y", (int) (dm.heightPixels * .55f));
-        view = new BubbleView(this);
-        view.setBadge(p.getInt("badge", 0));
-        view.setOnTouchListener(new Drag(size, dm));
-        wm.addView(view, lp);
+        if (view != null) return;
+        /* 悬浮窗权限被系统/清理工具收走：不再无声失败，发一条点得开设置的通知告诉用户为什么球没了 */
+        if (!Settings.canDrawOverlays(this)) { warnOverlay(); return; }
+        try {
+            wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            int size = Math.round(64 * dm.density);
+            SharedPreferences p = FloatBubblePlugin.prefs(this);
+            int maxX = dm.widthPixels - size, maxY = dm.heightPixels - size;
+            lp = new WindowManager.LayoutParams(size, size,
+                    Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            /* 存的坐标可能因为换分辨率/旋转超出屏幕（球在屏幕外看不到）：钳回屏幕内 */
+            lp.x = Math.max(0, Math.min(maxX, p.getInt("x", maxX)));
+            lp.y = Math.max(0, Math.min(maxY, p.getInt("y", (int) (dm.heightPixels * .55f))));
+            view = new BubbleView(this);
+            view.setBadge(p.getInt("badge", 0));
+            view.setOnTouchListener(new Drag(size, dm));
+            wm.addView(view, lp);
+        } catch (Exception e) {                                 // addView 偶发失败（刚切桌面等）：清干净，3 秒后重试
+            if (view != null) { try { wm.removeView(view); } catch (Exception ignored) { } }
+            view = null;
+            h.postDelayed(show, 3000);
+        }
+    }
+
+    private boolean warned;
+    private void warnOverlay() {
+        if (warned) return; warned = true;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            String ch = "nexus_bubble_warn";
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(ch) == null) {
+                NotificationChannel c = new NotificationChannel(ch, "悬浮球异常", NotificationManager.IMPORTANCE_HIGH);
+                c.setDescription("悬浮球没显示的原因与修复入口");
+                nm.createNotificationChannel(c);
+            }
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName()));
+            PendingIntent pi = PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification n = new NotificationCompat.Builder(this, Build.VERSION.SDK_INT >= 26 ? ch : CH)
+                    .setSmallIcon(R.drawable.ic_stat_ring)
+                    .setContentTitle("星环悬浮球没显示")
+                    .setContentText("缺少「显示在其他应用上层」权限（可能被系统清理时收走）。点这里重新开启")
+                    .setColor(0xFFFF4D5E)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(NOTIF_ID + 1, n);
+        } catch (Exception ignored) { }
     }
 
     /** 拖动 / 单击 / 长按 */
@@ -138,7 +178,8 @@ public class BubbleService extends Service {
         if (cap == null) cap = new QuickCapture(this, wm, () -> { if (view != null) view.setVisibility(android.view.View.VISIBLE); });
         if (cap.isOpen()) return;
         view.setVisibility(android.view.View.INVISIBLE);
-        cap.open(voice);
+        try { cap.open(voice); }
+        catch (Exception e) { view.setVisibility(android.view.View.VISIBLE); }   // 小窗没弹成：球别跟着消失
     }
 
     private Notification buildNotification(String next, int badge) {
