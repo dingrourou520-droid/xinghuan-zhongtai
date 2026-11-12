@@ -2,7 +2,6 @@ package com.nexus.ring;
 
 import android.Manifest;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -139,18 +138,9 @@ final class QuickCapture {
     private void submit() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) { hint.setText("先说点什么，再点确认"); hint.setTextColor(RED); return; }
-        close();
-        /* 自动打开 App 在前台拆解：能看到录入动画和结果；拉不起 App（极端 ROM）才退回后台解析 */
-        try {
-            Intent i = new Intent(c, MainActivity.class)
-                    .putExtra(BubbleService.EXTRA_ACTION, "quick:" + text)
-                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            c.startActivity(i);
-            Toast.makeText(c, "已打开星环，正在拆解任务", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Inbox.submit(c, text);
-            Toast.makeText(c, "已交给 AI 在后台拆解，完成会在通知栏告诉你", Toast.LENGTH_SHORT).show();
-        }
+        close();                                               // 悬浮窗缩回悬浮球，不打断当前用的 App
+        Inbox.submit(c, text);                                 // 云端后台拆解 → 收件箱 → 通知栏告知，App 下次打开自动导入
+        Toast.makeText(c, "已记下，AI 在后台拆解，完成会在通知栏告诉你", Toast.LENGTH_SHORT).show();
     }
 
     /** 系统语音识别：连续听写，说久了不断；再点一次停止 */

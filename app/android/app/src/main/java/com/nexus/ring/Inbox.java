@@ -105,7 +105,7 @@ final class Inbox {
             JSONArray ts = res.optJSONArray("tasks");
             JSONObject t = ts != null && ts.length() > 0 ? ts.optJSONObject(0) : null;
             title = "已录入：" + (t == null ? "新任务" : t.optString("title", "新任务")) + (ts != null && ts.length() > 1 ? " 等 " + ts.length() + " 项" : "");
-            body = "AI 已拆解好工作流，提醒已排上。点开查看";
+            body = "AI 已拆解好工作流，点开查看，提醒会自动排上";
         } else {
             title = "已记下，稍后自动拆解";
             body = "云端暂时连不上（" + err + "），打开 App 时会自动整理成任务";
