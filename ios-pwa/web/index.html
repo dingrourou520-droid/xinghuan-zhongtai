@@ -2330,13 +2330,12 @@ async function shortcutUI(){
     const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
     const url = location.origin + '/gw/c/' + j.key;
     box.innerHTML = `<div class="sclink"><input id="scUrl" readonly value="${esc(url)}"><button class="btn" id="scCopy">复制地址</button></div>
-      <ol class="steps-ol"><li>打开 <b>快捷指令</b> App，点右上角 <b>＋</b></li>
-      <li>添加操作 <b>听写文本</b>（语言选「中文（中国大陆）」）</li>
-      <li>添加操作 <b>获取 URL 内容</b>：URL 粘贴上面的地址；展开后方法选 <b>POST</b>，请求体选 <b>JSON</b>，新增字段 <b>text</b>（文本），值选上一步的「听写文本」</li>
-      <li>添加操作 <b>获取词典值</b>：键填 <b>say</b></li>
-      <li>添加操作 <b>显示通知</b>（或「朗读文本」），内容选「词典值」</li>
-      <li>把快捷指令命名为 <b>记到星环</b>。以后说「嘿 Siri，记到星环」就能记</li>
-      <li>想更快：设置 → 辅助功能 → 触控 → <b>轻点背面</b> → 轻点两下 → 选「记到星环」</li></ol>
+      <div class="cap-row" style="margin-top:8px"><a class="btn pri" href="guide.html#k=${encodeURIComponent(j.key)}" style="text-decoration:none">看图解（每步都有截图）</a></div>
+      <ol class="steps-ol"><li>快捷指令 App → 右上角 <b>＋</b></li>
+      <li>加 <b>听写文本</b></li>
+      <li>加 <b>获取 URL 内容</b>：URL 粘贴上面的地址；展开 ⌄，方法 <b>POST</b>，请求体 <b>文件</b>，文件选「听写文本」</li>
+      <li>加 <b>显示结果</b></li>
+      <li>命名 <b>记到星环</b>。说「嘿 Siri，记到星环」即可；还能设成轻点背面两下</li></ol>
       <div style="margin-top:6px;color:var(--mute)">这个地址等于你的账号钥匙，不要发给别人。</div>`;
     $('#scCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); flash('地址已复制'); } catch (e) { $('#scUrl').select(); document.execCommand('copy'); flash('地址已复制'); } };
   } catch (e) { box.textContent = '快捷指令地址获取失败：' + (e.message || e); }

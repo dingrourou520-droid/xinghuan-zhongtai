@@ -251,7 +251,12 @@ async function handle(req, res){
     if (url.startsWith('/gw/c/') && req.method === 'POST') {
       const raw = (await readRaw(req, 65536)).toString('utf8');
       let text = raw; try { const j = JSON.parse(raw); text = j.text != null ? j.text : raw; } catch (e) { }   // 快捷指令可能发 JSON，也可能发纯文本
-      return send(res, 200, await capture(url.slice(6), text));
+      // 发 JSON 来的回 JSON（老配置取 say）；发纯文本/文件来的回一句话纯文本，快捷指令「显示结果」直接显示，不用再取词典值
+      const asJSON = /json/i.test(req.headers['content-type'] || '');
+      let out; try { out = await capture(url.slice(6), text); } catch (e) { if (asJSON) throw e; out = {say: '没记上：' + e.message}; }
+      if (asJSON) return send(res, 200, out);
+      res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'});
+      return res.end(out.say);
     }
     if (url === '/gw/release' && req.method === 'PUT') return send(res, 200, await release(req, q));
     if (url.startsWith('/gw/')) return send(res, 404, {error: 'not found'});

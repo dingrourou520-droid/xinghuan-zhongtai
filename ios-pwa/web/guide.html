@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05070c">
+<title>快捷指令图解 · 星环</title>
+<style>
+:root{--bg:#05070c;--card:rgba(255,255,255,.04);--line:rgba(255,255,255,.08);--line2:rgba(95,227,239,.24);--tx:#e8edf5;--dim:#8e99ad;--mute:#5d6678;--cyan:#5fe3ef;--red:#ff4d5e;
+  --ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.65 var(--ui);-webkit-font-smoothing:antialiased;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(40px + env(safe-area-inset-bottom,0px))}
+a{color:var(--cyan);text-decoration:none}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.back{font-size:14px;color:var(--cyan)}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:var(--mute)}
+h1{font-size:24px;font-weight:600;letter-spacing:.02em;margin:4px 0 6px}
+.lead{color:var(--dim);font-size:14px}
+.lead b{color:var(--tx);font-weight:500}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;font-size:12.5px;color:var(--dim)}
+.flow span{padding:3px 10px;border:1px solid var(--line);border-radius:99px}
+.flow span.a{border:0;padding:3px 0;color:var(--mute)}
+.flow span.k{border-color:var(--line2);color:var(--cyan)}
+.addr{margin:18px 0 26px;padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line2)}
+.addr .lab{font-size:12px;color:var(--dim);margin-bottom:8px}
+.addr .row{display:flex;gap:8px}
+.addr input{flex:1;min-width:0;height:42px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--tx);padding:0 10px;font:12px ui-monospace,Menlo,monospace}
+.addr button{height:42px;padding:0 16px;border-radius:10px;border:0;background:var(--cyan);color:#04121a;font:600 14px var(--ui)}
+.addr .tip{font-size:12px;color:var(--mute);margin-top:8px}
+.step{margin:0 0 30px;padding-top:4px}
+.sh{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+.num{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);color:var(--cyan);display:grid;place-items:center;font:600 13px ui-monospace,Menlo,monospace}
+.sh h2{font-size:16.5px;font-weight:600;line-height:1.5}
+.sh p{color:var(--dim);font-size:13.5px;margin-top:3px}
+.sh p b,.sh h2 b{color:var(--cyan);font-weight:600}
+.opt{font-size:11px;color:var(--mute);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:2px;font-weight:400}
+
+/* ---------- 手机示意图（照着 iOS 浅色界面画） ---------- */
+.phone{width:262px;margin:0 auto;border-radius:38px;padding:9px;background:#1b1d22;box-shadow:0 0 0 1px #34373f,0 24px 50px -18px rgba(0,0,0,.9)}
+.scr{position:relative;border-radius:30px;overflow:hidden;background:#f2f2f7;color:#000;font:13px/1.35 var(--ui);height:430px}
+.scr.tall{height:470px}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:9px 22px 4px;font-size:11.5px;font-weight:600}
+.sb i{width:64px;height:18px;border-radius:12px;background:#000;display:block}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 4px;color:#007aff;font-size:13px;min-height:30px}
+.nav b{color:#000;font-weight:600;font-size:13.5px}
+.big{font-size:23px;font-weight:700;padding:2px 14px 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:0 12px}
+.tile{height:76px;border-radius:14px;padding:9px;color:#fff;font-size:11.5px;font-weight:600;display:flex;flex-direction:column;justify-content:space-between}
+.tile i{width:20px;height:20px;border-radius:6px;background:rgba(255,255,255,.35);display:block}
+.blk{margin:8px 10px;padding:10px 11px;background:#fff;border-radius:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.ic{flex:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:#fff}
+.ic svg{width:13px;height:13px}
+.tok{color:#007aff;background:rgba(0,122,255,.1);border-radius:6px;padding:1px 6px;font-size:12px;max-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tok.var{color:#fff;background:#ff9500}
+.tok.var.blue{background:#007aff}
+.line{display:flex;align-items:center;gap:5px;flex:1;min-width:0;white-space:nowrap}
+.line .tok{min-width:0;flex:0 1 auto}
+.tok.hl{overflow:visible}
+.chev{margin-left:auto;color:#007aff;font-size:13px}
+.rows{width:100%;margin-top:4px;border-top:1px solid #e5e5ea}
+.rows div{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f3;font-size:12.5px}
+.rows div:last-child{border-bottom:0}
+.rows span{color:#8e8e93}
+.rows .v{color:#007aff}
+.search{position:absolute;left:10px;right:10px;bottom:12px;height:34px;border-radius:12px;background:#e3e3e8;display:flex;align-items:center;padding:0 10px;color:#8e8e93;font-size:12.5px;gap:6px}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:150px;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.12);padding:10px 10px 0}
+.sheet .search{position:static;margin-bottom:10px;color:#000}
+.res{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid #f0f0f3;font-size:13px}
+.res small{display:block;color:#8e8e93;font-size:11px}
+.empty{margin:40px auto 0;text-align:center;color:#8e8e93;font-size:12px}
+.addbtn{display:inline-block;margin-top:8px;padding:7px 16px;border-radius:10px;background:#007aff;color:#fff;font-weight:600;font-size:12.5px}
+.menu{position:absolute;top:66px;left:50%;transform:translateX(-50%);width:190px;background:rgba(250,250,252,.98);border-radius:13px;box-shadow:0 10px 30px rgba(0,0,0,.2);overflow:hidden;font-size:13px}
+.menu div{padding:10px 14px;border-bottom:1px solid #ececf0}
+.menu div:last-child{border-bottom:0}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.2)}
+.alert{position:absolute;left:28px;right:28px;top:120px;background:rgba(245,245,247,.98);border-radius:14px;text-align:center;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.alert .t{padding:14px 14px 10px;font-size:13px;font-weight:600}
+.alert .t small{display:block;font-weight:400;color:#3c3c43;margin-top:4px;font-size:11.5px}
+.alert .b{border-top:1px solid #d8d8dc;padding:9px;color:#007aff;font-size:13px}
+.siri{position:absolute;left:12px;right:12px;bottom:70px;background:rgba(255,255,255,.96);border-radius:16px;padding:12px;box-shadow:0 8px 26px rgba(0,0,0,.18);font-size:12.5px}
+.siri small{color:#8e8e93;display:block;margin-bottom:3px}
+.orb{position:absolute;bottom:16px;left:50%;width:44px;height:44px;margin-left:-22px;border-radius:50%;background:conic-gradient(#ff2d55,#af52de,#5ac8fa,#34c759,#ff9500,#ff2d55);filter:blur(1px)}
+.lst{margin:6px 12px;background:#fff;border-radius:12px;overflow:hidden}
+.lst div{display:flex;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #f0f0f3;font-size:13px}
+.lst div:last-child{border-bottom:0}
+.lst .chk{color:#007aff;font-weight:700}
+.cap{font-size:11px;color:#6d6d72;padding:10px 24px 2px;letter-spacing:.02em}
+/* 红框：该点哪里 */
+.hl{position:relative;outline:2.5px solid var(--red);outline-offset:2px;border-radius:8px}
+.hl::after{content:attr(data-n);position:absolute;top:-11px;right:-11px;width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font:700 11px/20px var(--ui);text-align:center;box-shadow:0 0 0 2px #fff}
+@media (prefers-reduced-motion:no-preference){.hl{animation:pulse 1.8s ease-in-out infinite}}
+@keyframes pulse{50%{outline-color:rgba(255,77,94,.35)}}
+.alert .hl::after,.menu .hl::after,.lst .hl::after{top:50%;right:8px;margin-top:-10px}
+.lst .hl::after{right:30px}
+.foot{margin-top:10px;padding:14px;border-radius:14px;border:1px solid var(--line);color:var(--dim);font-size:13px}
+.foot b{color:var(--tx);font-weight:500}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="./">‹ 回到星环</a><span class="eyebrow">SHORTCUT GUIDE</span></div>
+<h1>建「记到星环」快捷指令</h1>
+<p class="lead">只要 <b>3 个操作</b>，跟着图点，大约 2 分钟。建好后说「嘿 Siri，记到星环」或轻点手机背面两下，说一句话就记成任务。</p>
+<div class="flow"><span>听写文本</span><span class="a">→</span><span class="k">获取 URL 内容</span><span class="a">→</span><span>显示结果</span></div>
+
+<div class="addr">
+  <div class="lab">第 0 步 · 先复制你的专属地址（第 4 步要粘贴）</div>
+  <div class="row"><input id="u" readonly placeholder="从星环「设置」里打开本页会自动带上"><button id="cp">复制</button></div>
+  <div class="tip" id="tip">这个地址等于你的账号钥匙，不要发给别人。</div>
+</div>
+
+<!-- 1 -->
+<section class="step">
+  <div class="sh"><div class="num">1</div><div><h2>打开「快捷指令」App，点右上角 <b>＋</b></h2><p>系统自带的 App，图标是蓝紫色的两块叠片。找不到就在主屏往下滑搜「快捷指令」。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>‹ 快捷指令</span><span><span style="margin-right:14px">选择</span><span class="hl" data-n="1" style="font-size:20px;line-height:1;padding:0 4px">＋</span></span></div>
+    <div class="big">所有快捷指令</div>
+    <div class="grid">
+      <div class="tile" style="background:#5e5ce6"><i></i>朗读屏幕</div>
+      <div class="tile" style="background:#30b0c7"><i></i>上班打卡</div>
+      <div class="tile" style="background:#ff9f0a"><i></i>回家路线</div>
+      <div class="tile" style="background:#34c759"><i></i>新快捷指令</div>
+    </div>
+    <div class="search" style="bottom:12px">⌕ 搜索</div>
+  </div></div>
+</section>
+
+<!-- 2 -->
+<section class="step">
+  <div class="sh"><div class="num">2</div><div><h2>点「添加操作」，搜 <b>听写</b>，点「听写文本」</h2><p>语言默认就行；想保险可以点开选「中文（中国大陆）」。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>完成</span><b>新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="empty">添加操作来构建快捷指令<br><span class="addbtn">添加操作</span></div>
+    <div class="dim"></div>
+    <div class="sheet">
+      <div class="search">⌕ 听写<span style="margin-left:auto;color:#8e8e93">✕</span></div>
+      <div class="res hl" data-n="2"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 16 16" fill="#fff"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0" stroke="#fff" stroke-width="1.4" fill="none"/><rect x="7.3" y="12" width="1.4" height="3"/></svg></span><div>听写文本<small>语音转成文字</small></div></div>
+      <div class="res" style="color:#8e8e93"><span class="ic" style="background:#c7c7cc"></span><div>听写<small>其它 App 的同名操作，别选</small></div></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 3 -->
+<section class="step">
+  <div class="sh"><div class="num">3</div><div><h2>底部搜索框再搜 <b>获取 URL</b>，点「获取 URL 内容」</h2><p>它会排在「听写文本」下面。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>完成</span><b>新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="blk"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 16 16" fill="#fff"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/></svg></span>听写文本</div>
+    <div class="dim"></div>
+    <div class="sheet" style="top:170px">
+      <div class="search">⌕ 获取 URL<span style="margin-left:auto;color:#8e8e93">✕</span></div>
+      <div class="res hl" data-n="3"><span class="ic" style="background:#007aff"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c2 2 2 10.4 0 12.4M8 1.8c-2 2-2 10.4 0 12.4"/></svg></span><div>获取 URL 内容<small>网页 · URL</small></div></div>
+      <div class="res" style="color:#8e8e93"><span class="ic" style="background:#c7c7cc"></span><div>获取 URL 的标题<small>不是这个</small></div></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 4 -->
+<section class="step">
+  <div class="sh"><div class="num">4</div><div><h2>点蓝色的 <b>URL</b> → 粘贴地址；再点右边 <b>⌄</b> 展开</h2><p>长按输入框选「粘贴」，贴进第 0 步复制的地址。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>完成</span><b>新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="blk"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 16 16" fill="#fff"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/></svg></span>听写文本</div>
+    <div class="blk"><span class="ic" style="background:#007aff"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4"/></svg></span><span class="line">获取 <span class="hl" data-n="4" style="min-width:0;display:flex"><span class="tok" id="tokUrl">https://8.134.60.49:8443/gw/c/…</span></span> 的内容<span class="chev hl" data-n="5">⌄</span></span></div>
+    <div class="search">⌕ 搜索 App 和操作</div>
+  </div></div>
+</section>
+
+<!-- 5 -->
+<section class="step">
+  <div class="sh"><div class="num">5</div><div><h2>方法改 <b>POST</b>，请求体选 <b>文件</b>，文件选 <b>听写文本</b></h2><p>点「文件」右边的空位，弹出变量列表，选橙色的「听写文本」。头部不用管。</p></div></div>
+  <div class="phone"><div class="scr tall">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>完成</span><b>新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="blk"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 16 16" fill="#fff"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/></svg></span>听写文本</div>
+    <div class="blk"><span class="ic" style="background:#007aff"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4"/></svg></span><span class="line">获取 <span class="tok">https://8.134.60.49…</span> 的内容<span class="chev">⌃</span></span>
+      <div class="rows">
+        <div><span>方法</span><b class="v hl" data-n="6">POST ›</b></div>
+        <div><span>头部</span><b class="v">›</b></div>
+        <div><span>请求体</span><b class="v hl" data-n="7">文件 ›</b></div>
+        <div><span>文件</span><span class="tok var hl" data-n="8">听写文本</span></div>
+      </div>
+    </div>
+    <div class="search">⌕ 搜索 App 和操作</div>
+  </div></div>
+</section>
+
+<!-- 6 -->
+<section class="step">
+  <div class="sh"><div class="num">6</div><div><h2>再搜 <b>显示结果</b> 加进来</h2><p>它会自动填好「URL 的内容」，不用改。记完会在这里显示「已记下：…」。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>完成</span><b>新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="blk"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 16 16" fill="#fff"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/></svg></span>听写文本</div>
+    <div class="blk"><span class="ic" style="background:#007aff"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4"/></svg></span><span class="line">获取 <span class="tok">https://8.134.60.49…</span> 的内容<span class="chev">⌄</span></span></div>
+    <div class="blk hl" data-n="9"><span class="ic" style="background:#ffcc00"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.6"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 7h6M5 10h4"/></svg></span>显示 <span class="tok var blue">URL 的内容</span></div>
+    <div class="search">⌕ 显示结果</div>
+  </div></div>
+</section>
+
+<!-- 7 -->
+<section class="step">
+  <div class="sh"><div class="num">7</div><div><h2>点顶部名字 → <b>重新命名</b> → 填「记到星环」→ 完成</h2><p>名字就是 Siri 的口令，四个字照抄最稳。最后点左上角「完成」保存。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span class="hl" data-n="11">完成</span><b class="hl" data-n="10">新快捷指令 ⌄</b><span>ⓘ</span></div>
+    <div class="blk"><span class="ic" style="background:#ff9500"></span>听写文本</div>
+    <div class="blk"><span class="ic" style="background:#007aff"></span><span class="line">获取 <span class="tok">https://8.134…</span> 的内容</span></div>
+    <div class="blk"><span class="ic" style="background:#ffcc00"></span>显示 <span class="tok var blue">URL 的内容</span></div>
+    <div class="dim"></div>
+    <div class="menu"><div class="hl" data-n="✓" style="outline-offset:-3px">重新命名</div><div>选取图标</div><div>移到…</div><div>添加到主屏幕</div></div>
+  </div></div>
+</section>
+
+<!-- 8 -->
+<section class="step">
+  <div class="sh"><div class="num">8</div><div><h2>试一次：说「嘿 Siri，记到星环」</h2><p>或者在快捷指令里点一下它。第一次会问能不能连网，选 <b>始终允许</b>，以后就不再问。然后说一句，比如「周五下午三点前把报价单发给王总」。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="big" style="padding-top:10px">所有快捷指令</div>
+    <div class="grid"><div class="tile" style="background:#5e5ce6"><i></i>记到星环</div><div class="tile" style="background:#30b0c7"><i></i>上班打卡</div></div>
+    <div class="dim"></div>
+    <div class="alert"><div class="t">允许「记到星环」发送 1 项到「8.134.60.49」？<small>听写文本将发送到此网站</small></div><div class="b">只允许一次</div><div class="b hl" data-n="12" style="font-weight:600;outline-offset:-4px;border-radius:0">始终允许</div><div class="b">不允许</div></div>
+  </div></div>
+  <div style="height:14px"></div>
+  <div class="phone"><div class="scr" style="height:300px;background:linear-gradient(160deg,#3a4a6b,#1b2236)">
+    <div class="sb" style="color:#fff">9:41<i></i>100%</div>
+    <div class="siri"><small>记到星环</small>已记下：把报价单发给王总，2 步，截止 11月20日 15:00</div>
+    <div class="orb"></div>
+  </div></div>
+</section>
+
+<!-- 9 -->
+<section class="step">
+  <div class="sh"><div class="num">9</div><div><h2>轻点背面两下就记 <span class="opt">可选</span></h2><p>iPhone 的 <b>设置 → 辅助功能 → 触控</b> → 拉到最下面 <b>轻点背面</b> → <b>轻点两下</b> → 在「快捷指令」一栏选「记到星环」。</p></div></div>
+  <div class="phone"><div class="scr">
+    <div class="sb">9:41<i></i>100%</div>
+    <div class="nav"><span>‹ 轻点背面</span><b>轻点两下</b><span></span></div>
+    <div class="lst"><div>无</div></div>
+    <div class="cap">系统</div>
+    <div class="lst"><div>App 切换器</div><div>控制中心</div><div>截屏</div></div>
+    <div class="cap">快捷指令</div>
+    <div class="lst"><div class="hl" data-n="13" style="outline-offset:-3px">记到星环<span class="chk">✓</span></div><div>上班打卡</div></div>
+  </div></div>
+</section>
+
+<div class="foot"><b>没反应？</b>先在快捷指令里点一下「记到星环」手动跑一次：显示「已记下」就是好了；显示「这个地址失效了」就回星环设置重新复制地址，回到第 4 步替换。不同 iOS 版本按钮位置会略有差别，找同名按钮即可。</div>
+
+<script>
+var k = (location.hash.match(/k=([\w-]+)/) || [])[1], u = document.getElementById('u'), tip = document.getElementById('tip');
+if (k) { u.value = location.origin + '/gw/c/' + k; document.getElementById('tokUrl').textContent = u.value; }
+else tip.textContent = '在星环里打开：设置 →「Siri / 轻点背面」→「看图解」，这里会自动带上你的地址。';
+document.getElementById('cp').onclick = function () {
+  if (!u.value) { tip.textContent = '还没有地址：回星环 → 设置，从「看图解」进来。'; return; }
+  var ok = function () { tip.textContent = '已复制 ✓ 到第 4 步粘贴。这个地址等于你的账号钥匙，不要发给别人。'; };
+  (navigator.clipboard ? navigator.clipboard.writeText(u.value) : Promise.reject()).then(ok, function () { u.select(); document.execCommand('copy'); ok(); });
+};
+</script>
+</body>
+</html>
