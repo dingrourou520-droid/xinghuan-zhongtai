@@ -170,7 +170,11 @@ async function shortcutUI(){
     const r = await fetch('/gw/capkey', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: auth.token})});
     const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
     const url = location.origin + '/gw/c/' + j.key;
-    box.innerHTML = \`<div class="sclink"><input id="scUrl" readonly value="\${esc(url)}"><button class="btn" id="scCopy">复制地址</button></div>
+    const L = j.last, ago = L ? Math.max(0, Math.round((Date.now() - Date.parse(L.at)) / 60000)) : 0;
+    const lastLine = !L ? '<b style="color:var(--dim)">还没收到过快捷指令的请求</b>：说明手机那边没发出来——先在快捷指令 App 里点一下「记到星环」试试'
+      : \`最近一次（\${ago < 1 ? '刚刚' : ago < 60 ? ago + ' 分钟前' : Math.round(ago / 60) + ' 小时前'}）：<b style="color:\${L.ok ? 'var(--cyan)' : '#ff6b78'}">\${esc(L.ok ? L.msg : '失败 · ' + L.msg)}</b>\`;
+    box.innerHTML = \`<div style="font-size:12.5px;line-height:1.6;margin-bottom:8px">\${lastLine}</div>
+      <div class="sclink"><input id="scUrl" readonly value="\${esc(url)}"><button class="btn" id="scCopy">复制地址</button></div>
       <div class="cap-row" style="margin-top:8px"><a class="btn pri" href="guide.html#k=\${encodeURIComponent(j.key)}" style="text-decoration:none">看图解（每步都有截图）</a></div>
       <ol class="steps-ol"><li>快捷指令 App → 右上角 <b>＋</b></li>
       <li>加 <b>听写文本</b></li>

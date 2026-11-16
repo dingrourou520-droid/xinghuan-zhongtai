@@ -157,7 +157,17 @@ async function captureKey(token){
   if (!key) key = b64u(crypto.randomBytes(18));
   keys[key] = {uid: me.user.id, name: me.user.name, token, at: Date.now()};   // 每次打开都刷新令牌，防过期
   writeJSON('capkeys.json', keys);
-  return {key};
+  const last = readJSON('caplog.json', []).filter(e => e.key === key.slice(0, 6)).pop() || null;
+  return {key, last};
+}
+/* 快捷指令请求记录（最近 40 条）：设置页显示「最近一次」，排查时也能看到请求到底到没到 */
+function capLog(key, req, ok, msg, len){
+  try {
+    const k = readJSON('capkeys.json', {})[key], log = readJSON('caplog.json', []);
+    log.push({at: new Date().toISOString(), key: String(key).slice(0, 6), who: k ? k.name : '(无效地址)', method: req.method,
+      ct: String(req.headers['content-type'] || '').slice(0, 40), ua: String(req.headers['user-agent'] || '').slice(0, 60), len, ok, msg: String(msg).slice(0, 160)});
+    writeJSON('caplog.json', log.slice(-40));
+  } catch (e) { console.warn('[caplog] ' + e.message); }
 }
 function toTask(list, text){
   const now = Date.now(), ms = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : now + 864e5; };
@@ -252,11 +262,23 @@ async function handle(req, res){
       const raw = (await readRaw(req, 65536)).toString('utf8');
       let text = raw; try { const j = JSON.parse(raw); text = j.text != null ? j.text : raw; } catch (e) { }   // 快捷指令可能发 JSON，也可能发纯文本
       // 发 JSON 来的回 JSON（老配置取 say）；发纯文本/文件来的回一句话纯文本，快捷指令「显示结果」直接显示，不用再取词典值
-      const asJSON = /json/i.test(req.headers['content-type'] || '');
-      let out; try { out = await capture(url.slice(6), text); } catch (e) { if (asJSON) throw e; out = {say: '没记上：' + e.message}; }
+      const asJSON = /json/i.test(req.headers['content-type'] || ''), key = url.slice(6);
+      let out; try { out = await capture(key, text); capLog(key, req, true, out.say, raw.length); }
+      catch (e) { capLog(key, req, false, e.message, raw.length); if (asJSON) throw e; out = {say: '没记上：' + e.message}; }
       if (asJSON) return send(res, 200, out);
       res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'});
       return res.end(out.say);
+    }
+    if (url.startsWith('/gw/c/')) {                       // 方法没改成 POST（默认 GET）也给一句明白话
+      const msg = '没记上：「获取 URL 内容」展开后，方法要选 POST，请求体选「文件」→ 听写文本';
+      capLog(url.slice(6), req, false, msg, 0);
+      res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}); return res.end(msg);
+    }
+    if (url === '/gw/diag') {                              // 排查用（发布口令）：快捷指令请求到没到、结果如何
+      if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) return send(res, 401, {error: 'unauthorized'});
+      const keys = readJSON('capkeys.json', {});
+      return send(res, 200, {rev: REV, subs: Object.keys(readJSON('subs.json', {})).length,
+        capkeys: Object.values(keys).map(k => ({name: k.name, at: new Date(k.at).toISOString()})), caplog: readJSON('caplog.json', [])});
     }
     if (url === '/gw/release' && req.method === 'PUT') return send(res, 200, await release(req, q));
     if (url.startsWith('/gw/')) return send(res, 404, {error: 'not found'});
