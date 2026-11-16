@@ -650,6 +650,58 @@ async function siteRelease(req, q){
   return {ok: true, file: name, size: body.length};
 }
 
+/* ---------- 苹果版网关：作为子进程托管在 IOS_DIR（独立进程，崩了只重启它自己，不影响安卓用的这个主服务） ----------
+   代码和网页由电脑端 PUT /api/ios-release 上传（发布口令鉴权）；HTTPS 复用 Apache 已有的 IP 证书 */
+const IOS_DIR = env.IOS_DIR || path.join(__dirname, 'ios');
+const IOS_PORT = +env.IOS_PORT || 8443;
+let iosChild = null, iosBackoff = 1000, iosTimer = null;
+function apacheCert(){
+  const dirs = ['/etc/apache2/sites-enabled', '/etc/apache2/conf-enabled', '/etc/httpd/conf.d'];
+  for (const d of dirs) {
+    let files = []; try { files = fs.readdirSync(d).map(f => path.join(d, f)); } catch (e) { continue; }
+    for (const f of files) {
+      let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch (e) { continue; }
+      const c = (t.match(/^\s*SSLCertificateFile\s+(\S+)/mi) || [])[1], k = (t.match(/^\s*SSLCertificateKeyFile\s+(\S+)/mi) || [])[1];
+      if (c && k && fs.existsSync(c) && fs.existsSync(k)) return {cert: c, key: k};
+    }
+  }
+  return {cert: '', key: ''};
+}
+function startIos(){
+  iosTimer = null;
+  const main = path.join(IOS_DIR, 'gateway.js');
+  if (iosChild || env.IOS_GATEWAY === 'off' || !fs.existsSync(main)) return;
+  const {cert, key} = apacheCert(), t0 = Date.now();
+  iosChild = require('child_process').spawn(process.execPath, [main], {cwd: IOS_DIR, stdio: ['ignore', 'inherit', 'inherit'], env: {...process.env,
+    GW_PORT: String(IOS_PORT), GW_UPSTREAM: 'http://127.0.0.1:' + PORT, GW_WEB: path.join(IOS_DIR, 'web'), GW_DATA: path.join(IOS_DIR, 'data'),
+    GW_CERT: cert, GW_KEY: key, GW_CONTACT: env.IOS_CONTACT || 'https://8.134.60.49:' + IOS_PORT, RELEASE_TOKEN}});
+  iosChild.on('error', e => console.warn('[ios] 启动失败：' + e.message));
+  iosChild.on('exit', code => {
+    iosChild = null;
+    if (Date.now() - t0 > 60000) iosBackoff = 1000;       // 稳定跑过一分钟：退避清零
+    console.log(`[ios] 网关退出（${code}），${iosBackoff / 1000} 秒后重启`);
+    iosTimer = setTimeout(startIos, iosBackoff); iosBackoff = Math.min(iosBackoff * 2, 60000);
+  });
+}
+function restartIos(){ iosBackoff = 1000; if (iosChild) iosChild.kill(); else if (!iosTimer) startIos(); }
+async function iosRelease(req, q){
+  if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
+  const file = String(q.get('file') || '').replace(/\\/g, '/');
+  if (file !== 'gateway.js' && !/^web\/[\w.-]+(\/[\w.-]+)*$/.test(file)) throw Object.assign(new Error('只能上传 gateway.js 或 web/ 下的文件'), {status: 400});
+  if (file.split('/').some(p => p === '..' || p.startsWith('.'))) throw Object.assign(new Error('文件名不合法'), {status: 400});
+  const body = await readRaw(req, 8 * 1024 * 1024), dst = path.join(IOS_DIR, file);
+  fs.mkdirSync(path.dirname(dst), {recursive: true});
+  if (file === 'gateway.js') {
+    const next = path.join(IOS_DIR, 'gateway.next.js');
+    fs.writeFileSync(next, body);
+    try { require('child_process').execFileSync(process.execPath, ['--check', next], {stdio: 'pipe'}); }
+    catch (e) { fs.unlinkSync(next); throw Object.assign(new Error('语法检查没通过：' + String(e.stderr || e.message).slice(0, 300)), {status: 400}); }
+    fs.renameSync(next, dst); restartIos();
+  } else { fs.writeFileSync(dst + '.tmp', body); fs.renameSync(dst + '.tmp', dst); }
+  return {ok: true, file, size: body.length};
+}
+setTimeout(startIos, 1500);
+
 http.createServer(async (req, res) => {
   const [url, qs] = req.url.split('?');
   if (req.method === 'OPTIONS') return send(res, 204, {});
@@ -660,6 +712,10 @@ http.createServer(async (req, res) => {
   }
   if (url === '/api/site-release' && req.method === 'PUT') {
     try { return send(res, 200, await siteRelease(req, new URLSearchParams(qs || ''))); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/ios-release' && req.method === 'PUT') {
+    try { return send(res, 200, await iosRelease(req, new URLSearchParams(qs || ''))); }
     catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   if (url === '/api/server-release' && req.method === 'PUT') {

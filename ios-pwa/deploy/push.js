@@ -1,7 +1,8 @@
 // 发布苹果版：重新生成前端（从安卓版前端同步）→ 上传网页文件 → 如网关代码有改动则一并上传（网关自动重启）
 // 用法：node ios-pwa/deploy/push.js            （网页 + 网关）
 //       node ios-pwa/deploy/push.js --web      （只传网页）
-//       node ios-pwa/deploy/push.js --install  （只打印首次安装的一行命令，并复制到剪贴板）
+//       node ios-pwa/deploy/push.js --bootstrap（首次：网关还没起来，经主服务上传，主服务托管网关进程）
+//       node ios-pwa/deploy/push.js --install  （备用：独立 systemd 安装的一行命令，复制到剪贴板）
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..', '..'), WEB = path.join(__dirname, '..', 'web'), GW = path.join(__dirname, '..', 'gateway', 'gateway.js');
@@ -25,8 +26,11 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = API.includes('127.0.0.1') ? '0' : pro
 
 require('./patch-web.js');                                // 先从安卓版前端重新生成苹果版
 
+// --bootstrap：网关还没跑起来时，走主服务的 /api/ios-release 上传（主服务把网关当子进程托管）
+const BOOT = args.includes('--bootstrap'), MAIN = process.env.MAIN_API || 'http://8.134.60.49:8787';
 const put = async (file, body) => {
-  const r = await fetch(`${API}/gw/release?file=${encodeURIComponent(file)}`, {method: 'PUT', headers: {'X-Release-Token': token}, body});
+  const url = BOOT ? `${MAIN}/api/ios-release?file=${encodeURIComponent(file === 'gateway.js' ? file : 'web/' + file)}` : `${API}/gw/release?file=${encodeURIComponent(file)}`;
+  const r = await fetch(url, {method: 'PUT', headers: {'X-Release-Token': token}, body});
   const j = await r.json().catch(() => ({error: 'HTTP ' + r.status}));
   if (!r.ok) throw new Error(`${file}：${j.error || r.status}`);
   return j;
@@ -40,7 +44,7 @@ const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDire
   console.log(`网页已上传 ${files.length} 个文件`);
   if (!args.includes('--web')) {
     const code = fs.readFileSync(GW), want = crypto.createHash('sha256').update(code).digest('hex').slice(0, 12);
-    const h = await (await fetch(API + '/gw/health')).json().catch(() => ({}));
+    const h = await fetch(API + '/gw/health').then(r => r.json()).catch(() => ({}));   // 网关还没起来时拿不到，照常上传
     if (h.rev === want) { console.log(`网关已是最新（rev ${want}）`); return; }
     await put('gateway.js', code);
     for (let i = 0; i < 20; i++) {

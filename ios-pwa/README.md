@@ -23,4 +23,4 @@ node ios-pwa/deploy/push.js --web    # 只传网页
 node ios-pwa/deploy/push.js --install  # 生成首次安装命令（服务器上粘贴一次）
 ```
 
-首次安装前，需要在阿里云安全组放行 TCP 8443。
+部署方式：网关由主服务（nexus-ring）作为独立子进程托管——网关崩了只重启它自己，主服务不受影响；`node ios-pwa/deploy/push.js --bootstrap` 经主服务的 `/api/ios-release` 上传。阿里云安全组需放行 TCP 8443（已放行）。`deploy/install.sh` 是备用的独立 systemd 安装方式。
