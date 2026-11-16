@@ -20,11 +20,12 @@ import com.getcapacitor.annotation.PermissionCallback;
 @CapacitorPlugin(name = "LongSpeech",
         permissions = {@Permission(strings = {Manifest.permission.RECORD_AUDIO}, alias = "microphone")})
 public class LongSpeechPlugin extends Plugin {
-    private Dictate dictate;
+    private Speech dictate;
 
     @PluginMethod public void available(PluginCall call) {
         JSObject r = new JSObject();
-        r.put("available", SpeechRecognizer.isRecognitionAvailable(getContext()));
+        r.put("available", Speech.available(getContext()));
+        r.put("cloud", CloudDictate.configured(getContext()));
         call.resolve(r);
     }
 
@@ -45,7 +46,7 @@ public class LongSpeechPlugin extends Plugin {
         if (dictate != null && dictate.isRunning()) { call.resolve(); return; }   // 已在听
         call.resolve();
         String pre = call.hasOption("base") ? call.getString("base", "") : "";
-        dictate = new Dictate(getContext());
+        dictate = Speech.create(getContext());
         dictate.start(new Dictate.Cb() {
             private void emit(String ev, JSObject o) { notifyListeners(ev, o); }
             @Override public void onText(String text) {

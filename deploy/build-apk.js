@@ -35,7 +35,7 @@ const apk = path.join(BUILD, 'android/app/build/outputs/apk/debug/app-debug.apk'
 if (!fs.existsSync(apk)) throw new Error('没有生成 APK');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'));
-const out = path.join(ROOT, `星环中台-v${pkg.version}.apk`);
+const out = path.join(ROOT, `星环-v${pkg.version}.apk`);
 fs.copyFileSync(apk, out);
 console.log(`[3/3] ${(fs.statSync(apk).size / 1048576).toFixed(1)} MB → ${out}`);
 

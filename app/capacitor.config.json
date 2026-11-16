@@ -1,6 +1,6 @@
 {
   "appId": "com.nexus.ring",
-  "appName": "星环中台",
+  "appName": "星环",
   "webDir": "www",
   "android": {
     "backgroundColor": "#04060b",

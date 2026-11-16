@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 星环中台 · 服务器端安装脚本（由「一键部署.bat」上传后自动执行，root 身份）
+# 星环 · 服务器端安装脚本（由「一键部署.bat」上传后自动执行，root 身份）
 # 做四件事：起解析服务（systemd 守护）→ 找到网站静态目录 → 放下载页 → 首页加入口（先备份）
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

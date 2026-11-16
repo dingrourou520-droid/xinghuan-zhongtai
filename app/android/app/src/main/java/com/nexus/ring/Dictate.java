@@ -16,7 +16,7 @@ import java.util.ArrayList;
  * 这里在每段被掐断（出结果 / 超时 / 无匹配）后自动无缝续录、文字累加，
  * 直到用户手动停止；连续多次听不到声音才收工，防止空转。
  */
-final class Dictate {
+final class Dictate implements Speech {
     interface Cb {
         void onText(String text);                       // 累积全文（含当前句的中间结果）
         void onState(String s, boolean isErr);          // 状态提示（s 为空表示忽略）
@@ -33,10 +33,10 @@ final class Dictate {
 
     Dictate(Context c) { this.c = c.getApplicationContext(); }
 
-    boolean isRunning() { return running; }
+    @Override public boolean isRunning() { return running; }
 
     /** pre = 输入框里已有的文字，作为听写开头 */
-    void start(Cb cb, String pre) {
+    @Override public void start(Cb cb, String pre) {
         stopNow();
         this.cb = cb;
         userStop = false; running = true;
@@ -48,14 +48,14 @@ final class Dictate {
     }
 
     /** 手动停止：把手头这段结果收完再回调 onEnd */
-    void stop() {
+    @Override public void stop() {
         if (!running) return;
         userStop = true;
         if (sr != null) { try { sr.stopListening(); } catch (Exception e) { end(base, null); } }
         else end(base, null);
     }
 
-    void destroy() { stopNow(); cb = null; }
+    @Override public void destroy() { stopNow(); cb = null; }
 
     private void killRec() {
         if (sr != null) { try { sr.destroy(); } catch (Exception ignored) { } sr = null; }

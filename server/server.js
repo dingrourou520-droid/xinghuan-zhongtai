@@ -1,4 +1,4 @@
-// 星环中台 · 云端解析服务
+// 星环 · 云端解析服务
 // 手机 App 把随口说的一段话 POST 到 /api/parse，这里调用智谱 GLM 拆成任务 + 工作流后返回。
 // Key 只放在服务器的 .env 里，永远不进 App 安装包。零依赖，Node 18+ 直接跑：node server.js
 'use strict';
@@ -172,7 +172,7 @@ function systemPrompt(nowLocal, adjust){
 - 已明确办结的事（如「已经联系过了」）对应步骤给 done 提示——但 steps 里没有 done 字段，就把该步骤文字改成「已完成：…」并保持时间不变。
 - 没受影响的部分保持原规划，不要无中生有加新步骤，也不要丢掉仍然有效的准备 / 联系类步骤。
 ` : '';
-  return `你是「星环中台」的任务拆解引擎。用户是一名同时负责工程、业务、物业三条线的管理者，事情杂、相互之间关联弱。
+  return `你是「星环」的任务拆解引擎。用户是一名同时负责工程、业务、物业三条线的管理者，事情杂、相互之间关联弱。
 用户会用口语（常来自语音识别，可能有错别字、没有标点）说一段话。你要把**这一段话整理成一个主任务**（tasks 数组里只放 1 个元素）。
 
 当前时间：${nowLocal}。所有时间都用 ${off} 时区偏移输出。
@@ -345,7 +345,7 @@ function taskBrief(tasks, nowMs){
   }));
 }
 function commandPrompt(nowLocal, brief){
-  return `你是「星环中台」的指挥中心。用户在悬浮窗里说一句话，判断意图：
+  return `你是「星环」的指挥中心。用户在悬浮窗里说一句话，判断意图：
 - new：记录一件新的事（要去做的事，当前任务列表里没有的）
 - plan：指挥/调整任务列表里【已有】的任务（推迟、改期、完成、取消）
 - reply：询问/总结任务情况，直接回答，不产生操作
@@ -527,7 +527,7 @@ async function release(req, q){
 async function serverRelease(req){
   if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
   const code = await readRaw(req, 1024 * 1024);
-  if (code.length < 1000 || !code.toString('utf8').includes('星环中台')) throw Object.assign(new Error('上传的不是 server.js'), {status: 400});
+  if (code.length < 1000 || !code.toString('utf8').includes('星环')) throw Object.assign(new Error('上传的不是 server.js'), {status: 400});
   const me = __filename, next = me.replace(/\.js$/, '') + '.next.js';   // node --check 只认 .js 结尾
   fs.writeFileSync(next, code);
   try { require('child_process').execFileSync(process.execPath, ['--check', next], {stdio: 'pipe'}); }
@@ -606,11 +606,48 @@ async function apiLogin(req){
 }
 /* 当天解析次数：按用户独立计数，防止一个人把额度耗光 */
 function useQuota(u){
-  if (!USER_DAILY_LIMIT) return;
+  if (!USER_DAILY_LIMIT || !u) return;                  // 只带 APP_TOKEN 的请求没有用户，不计数
   const day = new Date().toISOString().slice(0, 10);
   if (!u.usage || u.usage.day !== day){ u.usage = {day, n: 0}; USERS_DIRTY = true; }
   if (u.usage.n >= USER_DAILY_LIMIT) throw Object.assign(new Error(`今天的解析次数用完了（每天 ${USER_DAILY_LIMIT} 次），明天再来`), {status: 429});
   u.usage.n++; USERS_DIRTY = true;
+}
+
+/* ---------- 语音转文字：App 自己录音（16k 单声道 WAV，每段 ≤25 秒）→ 智谱 GLM-ASR ----------
+   很多国产手机没有可用的系统语音识别，所以不依赖手机，统一走云端 */
+const ASR_URL = 'https://open.bigmodel.cn/api/paas/v4/audio/transcriptions';
+const ASR_MODEL = env.ASR_MODEL || 'glm-asr-2512';
+async function asr(wav){
+  if (wav.length < 1000 || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') throw Object.assign(new Error('不是 WAV 音频'), {status: 400});
+  const errors = [];
+  for (const core of CORES) {
+    try {
+      const fd = new FormData();
+      fd.append('model', ASR_MODEL); fd.append('stream', 'false');
+      fd.append('file', new Blob([wav], {type: 'audio/wav'}), 'speech.wav');
+      const r = await fetch(ASR_URL, {method: 'POST', body: fd, signal: AbortSignal.timeout(30000), headers: {'Authorization': 'Bearer ' + core.key}});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error(`HTTP ${r.status} ${j.error ? j.error.code + ' ' + j.error.message : ''}`);
+      return {text: String(j.text || '').trim(), core: core.name};
+    } catch (e) { errors.push(`${core.name}: ${e.message}`); console.warn('[asr] core ' + core.name + ' failed: ' + e.message); }
+  }
+  throw Object.assign(new Error('语音识别失败：' + errors.join(' | ')), {status: 502});
+}
+
+/* ---------- 下载页更新：电脑端 PUT 白名单里的页面文件 → 写进网站的 nexus 目录（不用登录服务器） ---------- */
+const SITE_FILES = ['index.html', 'nexus.css', 'nexus.js'];
+async function siteRelease(req, q){
+  if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
+  if (!SITE_DIR || !fs.existsSync(SITE_DIR)) throw Object.assign(new Error('服务器没配置 NEXUS_SITE_DIR'), {status: 500});
+  const name = String(q.get('file') || '');
+  if (!SITE_FILES.includes(name)) throw Object.assign(new Error('只能更新 ' + SITE_FILES.join(' / ')), {status: 400});
+  const body = await readRaw(req, 512 * 1024);
+  if (!body.length) throw Object.assign(new Error('内容为空'), {status: 400});
+  const dst = path.join(SITE_DIR, name);
+  if (fs.existsSync(dst)) fs.copyFileSync(dst, dst + '.bak');
+  fs.writeFileSync(dst + '.tmp', body); fs.renameSync(dst + '.tmp', dst);
+  console.log(`[site-release] ${name} ${body.length}B`);
+  return {ok: true, file: name, size: body.length};
 }
 
 http.createServer(async (req, res) => {
@@ -619,6 +656,10 @@ http.createServer(async (req, res) => {
   if (url === '/api/version') return send(res, 200, readVersion() || {});
   if (url === '/api/release' && req.method === 'PUT') {
     try { return send(res, 200, await release(req, new URLSearchParams(qs || ''))); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  if (url === '/api/site-release' && req.method === 'PUT') {
+    try { return send(res, 200, await siteRelease(req, new URLSearchParams(qs || ''))); }
     catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   if (url === '/api/server-release' && req.method === 'PUT') {
@@ -694,6 +735,12 @@ http.createServer(async (req, res) => {
       return send(res, 200, {found: true, configured: true, lat: +lat, lng: +lng, level: j.geocodes[0].level || ''});
     } catch (e) { return send(res, 502, {error: '高德查询失败：' + e.message, configured: true}); }
   }
+  if (url === '/api/asr' && req.method === 'POST') {
+    const u = authOf(req);
+    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
+    try { return send(res, 200, await asr(await readRaw(req, 4 * 1024 * 1024))); }
+    catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
   if (url === '/api/parse' && req.method === 'POST') {
     const u = authOf(req);
     if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
@@ -747,4 +794,4 @@ http.createServer(async (req, res) => {
     } catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   send(res, 404, {error: 'not found'});
-}).listen(PORT, '0.0.0.0', () => console.log(`星环中台解析服务已启动 :${PORT} · 核心 ${CORES.map(c => c.name + '=' + c.model).join(' / ') || '无'} · 已注册 ${USERS.users.length} 人`));
+}).listen(PORT, '0.0.0.0', () => console.log(`星环解析服务已启动 :${PORT} · 核心 ${CORES.map(c => c.name + '=' + c.model).join(' / ') || '无'} · 已注册 ${USERS.users.length} 人`));

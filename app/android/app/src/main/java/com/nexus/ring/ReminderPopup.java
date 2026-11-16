@@ -56,7 +56,7 @@ final class ReminderPopup {
             });
 
             TextView k = new TextView(c);
-            k.setText("⏰ 任务提醒 · 星环中台");
+            k.setText("⏰ 任务提醒 · 星环");
             k.setTextColor(CYAN); k.setTextSize(12);
             card.addView(k);
 

@@ -198,7 +198,7 @@ public class BubbleService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new NotificationCompat.Builder(this, CH)
                 .setSmallIcon(R.drawable.ic_stat_ring)
-                .setContentTitle(badge > 0 ? "今日还有 " + badge + " 个节点" : "星环中台")
+                .setContentTitle(badge > 0 ? "今日还有 " + badge + " 个节点" : "星环")
                 .setContentText(next.isEmpty() ? "点悬浮球随手记一件事" : "下一步：" + next)
                 .setColor(0xFF45E6F5)
                 .setOngoing(true)

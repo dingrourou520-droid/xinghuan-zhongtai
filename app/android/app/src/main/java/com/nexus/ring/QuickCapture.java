@@ -31,7 +31,7 @@ import java.util.ArrayList;
  * 指挥现有任务（推迟/完成/取消）就地亮计划、确认才执行；问情况直接在窗里答。
  */
 final class QuickCapture {
-    private static final int BG = 0xF20A111E, LINE = 0x5545E6F5, CYAN = 0xFF45E6F5, DIM = 0xFF8A97AD, RED = 0xFFFF4D5E;
+    private static final int BG = 0xF50B111D, LINE = 0x3D5FE3EF, CYAN = 0xFF5FE3EF, DIM = 0xFF8E99AD, RED = 0xFFFF6B78;   // 与 App 设计系统 v2 同色
 
     private final Context c;
     private final WindowManager wm;
@@ -39,7 +39,7 @@ final class QuickCapture {
     private FrameLayout root;
     private EditText input;
     private TextView hint, mic, ok;
-    private Dictate dictate;                                         // 连续听写会话
+    private Speech dictate;                                          // 连续听写会话
     private boolean busy;                                           // 一句话正在云端判断中
     private String planId;                                          // 待确认的操作计划（指挥台）
     private static final java.util.concurrent.ExecutorService CMD = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -60,7 +60,7 @@ final class QuickCapture {
         TextView b = new TextView(c);
         b.setText(label); b.setTextColor(primary ? 0xFF04060B : color); b.setTextSize(15); b.setGravity(Gravity.CENTER);
         b.setPadding(dp(16), dp(10), dp(16), dp(10));
-        b.setBackground(box(primary ? color : 0x00000000, primary ? color : LINE, 8));
+        b.setBackground(box(primary ? color : 0x00000000, primary ? color : LINE, 10));
         return b;
     }
 
@@ -78,11 +78,11 @@ final class QuickCapture {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(16), dp(18), dp(14));
-        card.setBackground(box(BG, LINE, 14));
+        card.setBackground(box(BG, LINE, 18));
         card.setClickable(true);                                    // 卡片上的点击不穿透到背景
 
         TextView title = new TextView(c);
-        title.setText("随手记 · 星环中台");
+        title.setText("随手记 · 星环");
         title.setTextColor(CYAN); title.setTextSize(13); title.setLetterSpacing(.12f);
         card.addView(title);
 
@@ -92,7 +92,7 @@ final class QuickCapture {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setMinLines(3); input.setMaxLines(7); input.setGravity(Gravity.TOP | Gravity.START);
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        input.setBackground(box(0xFF050A14, LINE, 8));
+        input.setBackground(box(0x0FFFFFFF, 0x2BBED2F0, 10));
         /* 用户一改字，就撤掉挂起的执行计划——避免「改了话术却执行了旧计划」 */
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
@@ -236,13 +236,13 @@ final class QuickCapture {
         if (ok != null) ok.setText("确认");
     }
 
-    /** 系统语音识别：连续听写，说久了不断；再点一次停止 */
+    /** 语音输入：云端听写优先（不依赖手机自带识别），没登录退回系统识别；再点一次停止 */
     private void toggleVoice() {
         if (dictate != null && dictate.isRunning()) { dictate.stop(); return; }
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             hint.setText("还没有麦克风权限：先在 App 里用一次语音，或用输入法自带的语音键"); hint.setTextColor(RED); return;
         }
-        dictate = new Dictate(c);
+        dictate = Speech.create(c);
         dictate.start(new Dictate.Cb() {
             @Override public void onText(String text) {
                 if (input != null) { input.setText(text); input.setSelection(input.length()); }

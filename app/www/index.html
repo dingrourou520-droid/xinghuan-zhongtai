@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#04060b">
-<title>星环中台</title>
+<meta name="theme-color" content="#05070c">
+<title>星环</title>
 <style>
 /* 字体打包在 App 里，离线可用；中文用系统字体 */
 @font-face{font-family:"Michroma";src:url(fonts/michroma.woff2) format("woff2");font-display:swap}
@@ -356,6 +356,184 @@ textarea:focus{border-color:var(--cyan)}
 .syncstate.on{color:var(--green);border-color:rgba(47,210,122,.45)}
 .syncstate.busy{color:var(--amber);border-color:rgba(255,154,31,.45)}
 
+
+/* ================= 设计系统 v2 =================
+   一套字体：中文与界面统一用系统黑体（鸿蒙 / MiSans / 苹方 / 思源），等宽只给纯数字（时钟、倒计时、计数）
+   一种线：发丝线两档（--line / --line2），去掉扫描线、HUD 角标、虚线和满屏辉光
+   一组圆角：16 卡片 / 12 输入与分段 / 10 按钮 / 胶囊标签；色彩降饱和，只让星环自己发光 */
+:root{
+  --bg:#05070c; --tx:#e9eef6; --dim:#8e99ad; --mute:#5b6579;
+  --line:rgba(190,210,240,.09); --line2:rgba(190,210,240,.17);
+  --cyan:#5fe3ef; --amber:#f2a65a; --red:#ff6b78; --green:#46d39a; --blue:#6e9bff; --violet:#b48cff;
+  --ui:"HarmonyOS Sans SC","MiSans","PingFang SC","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --code:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --cjk:var(--ui); --mono:var(--ui); --title:var(--ui);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  --r-lg:16px; --r-md:12px; --r-sm:10px;
+}
+html,body{font-family:var(--ui);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:.01em}
+
+.num{font-family:var(--code)}
+
+/* 卡片：玻璃 + 发丝线，不再用四角括号 */
+.hud{background:var(--glass);border:1px solid var(--line);border-radius:var(--r-lg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* 顶栏 */
+.top{align-items:center;padding:16px 0 8px}
+.brand .eyebrow{display:block;font:500 9.5px var(--code);letter-spacing:.34em;color:var(--mute)}
+.brand b{font:600 22px/1.25 var(--ui);letter-spacing:.1em;margin-top:3px}
+.brand .meta{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.brand .meta #clk{font:500 12px var(--code);color:var(--tx);font-style:normal;letter-spacing:.02em}
+.status{margin-left:0;padding:2px 8px 2px 7px;border-radius:999px;background:rgba(255,255,255,.045);font:500 10.5px var(--ui);letter-spacing:.03em}
+.status:empty{display:none}
+.status i{width:5px;height:5px}
+.status.on i{box-shadow:none}
+.tbtn{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.035);font-size:12.5px;color:var(--tx)}
+.tbtn svg{opacity:.7}
+
+/* 星环区域保持原样（用户要求不动），这里不覆盖 .ringwrap 内的任何样式 */
+.ringwrap{--mono:"JetBrains Mono","Noto Sans SC",ui-monospace,Menlo,monospace;--cyan:#45e6f5;--line2:rgba(170,205,255,.32);--dim:#7f8ba3;--mute:#4c566b}
+
+/* 指标 */
+.stats{padding:14px 2px;margin-top:4px}
+.stats::after{display:none}
+.stat{padding:2px 14px;border-left:1px solid var(--line)}
+.stat small{font-size:12px}
+.stat small i{font:500 9px var(--code);letter-spacing:.26em;margin-bottom:4px}
+.stat b{font:500 28px var(--code);text-shadow:none;margin-top:6px;letter-spacing:-.01em}
+.stat b em{font:400 12px var(--ui)}
+
+/* 分区标题：中文为主，英文做小注 */
+.sec{margin-top:28px}
+.lab{align-items:center;gap:10px;font:600 15px var(--ui);letter-spacing:.06em;color:var(--tx);text-transform:none}
+.lab i{font:500 9px var(--code);font-style:normal;letter-spacing:.3em;color:var(--mute)}
+.lab::after{background:linear-gradient(90deg,var(--line2),transparent)}
+
+/* 下一步 */
+.next{padding:16px 16px 14px 18px;margin-top:12px}
+.next::before{top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;box-shadow:none}
+.next .lbl{font:500 12px var(--ui);letter-spacing:.02em;color:var(--c,var(--cyan))}
+.next h3{margin:8px 0 4px;font-size:17px;font-weight:600;line-height:1.45}
+.next p{font-size:12.5px;line-height:1.6}
+.next .cd{font:500 30px var(--code);letter-spacing:-.01em;margin-top:10px}
+.next .cd small{font:400 12px var(--ui)}
+.next .cd em{font:500 17px var(--ui);font-style:normal;margin:0 4px 0 1px;vertical-align:2px}
+.next .cd em:first-child{margin-left:0}
+.next .acts{display:flex;gap:8px;margin-top:14px}
+.next .acts .btn{flex:1;white-space:nowrap;padding:0 8px}
+
+/* 按钮 */
+.btn{height:38px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line2);background:rgba(255,255,255,.04);font-size:13px;color:var(--tx);transition:transform .12s,background .2s}
+.btn.pri{background:color-mix(in srgb,var(--cyan) 15%,transparent);border-color:color-mix(in srgb,var(--cyan) 45%,transparent);color:var(--cyan);font-weight:500}
+.btn:active{filter:none;transform:scale(.97);background:rgba(255,255,255,.08)}
+.submit{height:48px;border:0;border-radius:var(--r-md);background:var(--cyan);color:#04121a;font-weight:600;letter-spacing:.12em;box-shadow:0 10px 26px -12px rgba(95,227,239,.7)}
+.submit:active{transform:scale(.99)}
+
+/* 分段标签 */
+.tabs{margin-top:12px;padding:4px;border-radius:var(--r-md);border:1px solid var(--line);background:rgba(255,255,255,.025)}
+.tab{height:36px;border-radius:9px;font-size:13.5px}
+.tab.on{background:rgba(255,255,255,.08);box-shadow:none;font-weight:600}
+.tab.on::after{display:none}
+.tab i{font:500 11px var(--code);color:var(--mute)}
+.panel{padding-top:12px}
+
+/* 时间线 */
+.tl{padding-left:62px}
+.tl::before{left:50px}
+.ti{padding:10px 0 10px 12px}
+.ti .tm{left:-64px;top:11px;width:40px;font:500 12.5px var(--code);color:var(--tx)}
+.ti .tm small{font:400 10.5px var(--ui);color:var(--mute);margin-top:3px}
+.ti.late .tm,.ti.late .tm small{color:var(--red)}
+.ti .dot{left:-16.5px;top:16px;width:8px;height:8px;box-shadow:0 0 0 3px var(--bg),0 0 0 4px color-mix(in srgb,var(--c) 35%,transparent)}
+.ti .bd b{font-size:14.5px;line-height:1.45}
+.ti .bd span{font-size:12px;margin-top:4px}
+.chk{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);transition:background .2s,border-color .2s}
+.chk.on{background:var(--green);border-color:var(--green)}
+.chk.on svg path{stroke:#04121a}
+.dtag{font:500 10.5px var(--ui);padding:1px 7px;border:0;border-radius:999px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);letter-spacing:.04em;vertical-align:1.5px}
+
+/* 任务卡 / 洞察 */
+.fchips{gap:6px;padding-bottom:10px}
+.fchip{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.fchip.on{background:color-mix(in srgb,var(--c,var(--cyan)) 14%,transparent);border-color:color-mix(in srgb,var(--c,var(--cyan)) 45%,transparent);color:var(--tx)}
+.card,.ins{border:1px solid var(--line);border-radius:var(--r-md);background:var(--glass);padding:14px 14px 14px 16px;margin-bottom:10px;overflow:hidden}
+.card::before{top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0}
+.card h4{font-size:15px;font-weight:600;line-height:1.45}
+.card .pct{top:14px;right:14px;font:500 14px var(--code)}
+.card .meta{font-size:12px;margin-top:5px;line-height:1.55}
+.steps-mini{gap:4px;margin-top:10px}
+.steps-mini i{border-radius:2px;background:rgba(255,255,255,.07)}
+.subtog{font:500 12px var(--ui);letter-spacing:.02em}
+.sublist{border-top:1px solid var(--line)}
+.subrow{border-bottom-color:var(--line)}
+.subrow span{font:500 11px var(--code)}
+.ins .k{font:600 11px var(--ui);letter-spacing:.08em}
+.ins h4{font-size:14.5px;font-weight:600}
+.ins .pair b{border-radius:999px;padding:3px 10px;border-color:var(--line2)}
+.empty{color:var(--mute);font-size:13px;padding:32px 0}
+
+/* 悬浮按钮：留光，减辉光 */
+.fab{box-shadow:0 0 0 1px rgba(190,230,255,.35),0 12px 30px -8px rgba(0,0,0,.75),0 0 20px rgba(95,227,239,.25)}
+.fab::before{border-color:rgba(190,230,255,.28)}
+
+/* 抽屉 / 输入 */
+.mask{background:rgba(2,4,8,.55)}
+.sheet{border-radius:22px 22px 0 0;border-top:1px solid var(--line2);background:linear-gradient(180deg,#0f1625,#090d16);padding:10px 18px calc(18px + var(--safe-b))}
+.sheet .grab{width:36px;background:rgba(255,255,255,.18);margin-bottom:14px}
+.sheet h2{font:600 18px var(--ui);letter-spacing:.04em;margin:0 0 6px}
+.sheet .sub{font-size:12.5px;line-height:1.6;margin-bottom:14px}
+textarea,.field input{border-radius:var(--r-sm);background:rgba(255,255,255,.035);border:1px solid var(--line2);font-family:var(--ui);transition:border-color .2s,box-shadow .2s}
+textarea{padding:12px;font-size:15px}
+textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 14%,transparent)}
+.field{margin-top:14px}
+.field label{font-size:12.5px;margin-bottom:7px}
+.field input{height:44px;padding:0 12px;font:14px var(--ui)}
+.tokhint{font:11.5px var(--ui)}
+.samples button{border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:rgba(255,255,255,.02)}
+.mic{width:54px;height:54px;background:rgba(255,255,255,.04)}
+.cap-hint{font-size:12.5px}
+.note{font-size:12.5px}
+
+/* 详情 */
+.dhead h2{font:600 19px/1.45 var(--ui)}
+.segs{gap:8px 12px;margin-top:14px}
+.segs dt{font-weight:500}
+.segs dd span{border:0;border-radius:999px;background:rgba(255,255,255,.06);padding:2px 10px}
+.segs dd .none{background:none;padding:2px 0}
+.subov{border-radius:var(--r-md);background:rgba(255,255,255,.025);padding:12px 14px}
+.subov .fl,.flow .fl{font:600 11px var(--ui);letter-spacing:.1em}
+.subh{border-radius:0 10px 10px 0;padding:8px 10px}
+.subh i{font:500 10px var(--code)}
+.subh span{font:500 11px var(--code)}
+.wstep .nd{font:500 12px var(--code)}
+.wstep.done .nd,.wstep.done::before{box-shadow:none}
+.wstep .wb b{font-size:14.5px;line-height:1.45}
+.wstep .wb small{font:12px var(--ui)}
+.quote{border-left-color:var(--line2);font-size:12.5px}
+
+/* 浮层：解析 / 确认 / 提示 / 账号 */
+.pz .hd b{font:600 15px var(--ui);letter-spacing:.04em}
+.pz .hd small{font:12px var(--ui)}
+.raw,.ptask{border-radius:var(--r-md)}
+.fstep small{font:12px var(--ui)}
+.askbox{border:1px solid var(--line2);border-radius:18px;background:#0b111d}
+.askk,.lgk{font:500 11px var(--ui);letter-spacing:.18em}
+.askbox h3{font-weight:600}
+.updbar{border-radius:999px;overflow:hidden}
+.updbar span{font:600 11px/20px var(--code)}
+.toast{border-radius:14px;border:1px solid color-mix(in srgb,var(--c,var(--cyan)) 40%,transparent);background:rgba(13,20,34,.97);box-shadow:0 18px 40px -12px rgba(0,0,0,.75)}
+.toast .ic{font:500 13px var(--code);border-color:color-mix(in srgb,var(--c,var(--cyan)) 55%,transparent)}
+.toast .btn{height:32px}
+.lgbox{border-radius:20px;padding:24px 20px 18px}
+.lgbox h2{font:600 22px var(--ui);letter-spacing:.04em;margin-top:4px}
+.lgt{height:38px;border-radius:var(--r-sm);font-size:12.5px}
+.lghint{font:12px var(--ui)}
+.acct{border-radius:var(--r-md);background:rgba(255,255,255,.03)}
+.acct .av{font:600 13px var(--ui)}
+.acct .an small{font:11px var(--ui);letter-spacing:.02em}
+.syncstate{border-radius:999px;font:500 10.5px var(--ui);padding:2px 8px}
+.qp{border-radius:16px}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -363,7 +541,7 @@ textarea:focus{border-color:var(--cyan)}
 <canvas id="stars"></canvas>
 <div id="app">
   <header class="top">
-    <div class="brand"><b>NEXUS RING</b><small>星环中台 · <i id="clk" class="num">--:--:--</i><span class="status" id="core"><i></i>CORE</span><span class="status" id="who"></span></small></div>
+    <div class="brand"><span class="eyebrow">NEXUS RING</span><b>星环</b><div class="meta"><i id="clk" class="num">--:--:--</i><span class="status" id="core"><i></i>CORE</span><span class="status" id="who"></span></div></div>
     <div class="tbtns">
       <button class="tbtn" id="btnMin" title="退到后台，变成悬浮球"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>后台</button>
       <button class="tbtn" id="btnSet">设置</button>
@@ -384,10 +562,10 @@ textarea:focus{border-color:var(--cyan)}
     <div class="stat" id="sLateBox"><small><i>RISK</i>逾期 / 风险</small><b id="sLate">0</b></div>
   </div>
 
-  <div class="sec"><div class="lab"><b>01</b>NEXT<span>下一步</span></div></div>
+  <div class="sec"><div class="lab"><span>下一步</span><i>NEXT</i></div></div>
   <div class="next hud" id="next"></div>
 
-  <div class="sec"><div class="lab"><b>02</b>FLIGHT DECK<span>任务甲板</span></div></div>
+  <div class="sec"><div class="lab"><span>任务甲板</span><i>FLIGHT DECK</i></div></div>
   <nav class="tabs">
     <button class="tab on" data-p="pTl">今日航线<i id="nTl"></i></button>
     <button class="tab" data-p="pAll">全部任务<i id="nAll"></i></button>
@@ -405,7 +583,7 @@ textarea:focus{border-color:var(--cyan)}
 <!-- 录入 -->
 <div class="sheet" id="sCap">
   <div class="grab"></div>
-  <h2>CAPTURE · 随手记</h2>
+  <h2>随手记</h2>
   <div class="sub">想到什么说什么，杂乱也没关系，AI 会拆成任务和步骤</div>
   <textarea id="capText" placeholder="例：明天下午3点去3号楼和张工对接消防验收，带上竣工图纸。另外周五前给李总报价。"></textarea>
   <div class="samples" id="samples"></div>
@@ -422,7 +600,7 @@ textarea:focus{border-color:var(--cyan)}
 <!-- 设置 -->
 <div class="sheet" id="sSet">
   <div class="grab"></div>
-  <h2>SETTINGS · 设置</h2>
+  <h2>设置</h2>
   <div class="field"><label>账号</label></div>
   <div id="acctBox"></div>
   <div class="cap-row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="btnAcct">登录 / 注册</button><span class="cap-hint" id="acctHint">登录后任务按账号独立存云端，多人使用互不可见</span></div>
@@ -486,7 +664,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="sb"><span id="hmT">--:--</span><span>5G ▮▮▮ 86%</span></div>
   <div class="clock" id="hmC">--:--</div><div class="date" id="hmD"></div>
   <div class="grid" id="hmGrid"></div>
-  <div class="tip">【模拟】这是 App 退到后台后的手机桌面。<br>星环球可拖动、自动吸边；单击 = 快速记录，长按 = 回到中台。</div>
+  <div class="tip">【模拟】这是 App 退到后台后的手机桌面。<br>星环球可拖动、自动吸边；单击 = 快速记录，长按 = 回到星环。</div>
 </div></div>
 <div id="bubble" style="display:none"><svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="26" fill="none" stroke="rgba(170,215,255,.5)" stroke-dasharray="3 4"/><path d="M29 3a26 26 0 0 1 26 26" fill="none" stroke="#45e6f5" stroke-width="2"/></svg><span class="bdg" id="bdg">0</span></div>
 <div class="qp" id="qp">
@@ -494,7 +672,7 @@ textarea:focus{border-color:var(--cyan)}
   <div class="qn" id="qpNext"></div>
   <textarea id="qpText" placeholder="说一句或打一句，提交即拆解"></textarea>
   <div class="qrow"><button class="btn" id="qpMic">🎙 语音</button><button class="btn pri" id="qpGo">确认</button></div>
-  <div class="qrow"><button class="btn" id="qpOpen">打开中台</button></div>
+  <div class="qrow"><button class="btn" id="qpOpen">打开星环</button></div>
 </div>
 
 <script src="lib/three.min.js"></script>
@@ -1053,7 +1231,7 @@ function stars(){
 }
 
 /* ================= 5. 列表与卡片 ================= */
-const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#2fd27a" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#46d39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 function renderAll(){
   const nowTs = Date.now(), steps = allSteps(), L = live();
   const today = steps.filter(o => o.s.due < new Date().setHours(24, 0, 0, 0));
@@ -1094,10 +1272,10 @@ function ringData(){
 function renderNext(){
   const o = allSteps().find(o => filter == null || DI[o.t.domain] === filter);
   const el = $('#next');
-  if (!o) { el.innerHTML = '<div class="lbl"><span>NEXT</span></div><h3>暂无待办，按右下角星环记一件事</h3>'; el.style.removeProperty('--c'); return; }
+  if (!o) { el.innerHTML = '<div class="lbl"><span>一切就绪</span></div><h3>暂无待办，点右下角星环记一件事</h3>'; el.style.removeProperty('--c'); return; }
   const col = DOM[DI[o.t.domain]].col;
   el.style.setProperty('--c', col);
-  el.innerHTML = `<div class="lbl"><span>DUE · ${fmtWhen(o.s.due)}</span><span>${o.t.place ? esc(o.t.place) : ""}</span></div>
+  el.innerHTML = `<div class="lbl"><span>截止 ${fmtWhen(o.s.due)}</span><span>${o.t.place ? esc(o.t.place) : ""}</span></div>
     <h3><span class="dtag" style="--c:${col}">${DOM[DI[o.t.domain]].zh}</span>${esc(o.s.t)}</h3>
     <p>所属任务：${esc(o.t.title)}${o.s.sub ? ' › ' + esc(o.s.sub) : ''}${o.t.place ? ' · ' + esc(o.t.place) : ''}</p>
     <div class="cd" id="cd" data-due="${o.s.due}">--</div>
@@ -1107,7 +1285,7 @@ function renderNext(){
 function tickCd(){
   const el = $('#cd'); if (!el) return;
   const left = +el.dataset.due - Date.now();
-  el.innerHTML = `${fmtLeft(left)}<small>${left < 0 ? '请尽快处理' : '后到点'}</small>`;
+  el.innerHTML = `${fmtLeft(left).replace(/[^\d:\s]+/g, m => `<em>${m}</em>`)}<small>${left < 0 ? '请尽快处理' : '后到点'}</small>`;   // 汉字用黑体，数字用等宽
   el.style.color = left < 0 ? 'var(--red)' : '';
 }
 function renderTl(){
@@ -1116,9 +1294,9 @@ function renderTl(){
   $('#nTl').textContent = items.length;
   $('#pTl').innerHTML = items.length ? `<div class="tl">${items.map(o => {
     const d = new Date(o.s.due), col = DOM[DI[o.t.domain]].col, late = o.s.due < nowTs;
-    return `<div class="ti${late ? ' late' : ''}" style="--c:${late ? '#ff4d5e' : col}">
-      <div class="tm">${pad(d.getHours())}:${pad(d.getMinutes())}<small>${late ? '逾期' : fmtShort(o.s.due).split(' ')[0]}</small></div><i class="dot"></i>
-      <div class="bd" data-open="${o.t.id}"><b>${esc(o.s.t)}</b><span><i class="dtag" style="--c:${col};font-style:normal">${DOM[DI[o.t.domain]].zh}</i>${esc(o.t.title)}</span></div>
+    return `<div class="ti${late ? ' late' : ''}" style="--c:${late ? 'var(--red)' : col}">
+      <div class="tm">${pad(d.getHours())}:${pad(d.getMinutes())}<small>${late ? '逾期' : `${d.getMonth() + 1}/${d.getDate()}`}</small></div><i class="dot"></i>
+      <div class="bd" data-open="${o.t.id}"><b>${esc(o.s.t)}</b><span><i class="dtag" style="--c:${col};font-style:normal">${DOM[DI[o.t.domain]].zh}</i>${o.t.title === o.s.t ? '' : esc(o.t.title)}${o.s.sub ? ' › ' + esc(o.s.sub) : ''}</span></div>
       <button class="chk" data-done="${o.t.id}:${o.i}" aria-label="完成">${CHECK}</button></div>`; }).join('')}</div>` : '<div class="empty">未来 24 小时没有节点，好好喘口气</div>';
 }
 let allFilter = 'live';
@@ -1155,7 +1333,7 @@ function openDetail(id, sub){
   const col = DOM[DI[t.domain]].col, p = pct(t), nowTs = Date.now(), cur = t.steps.findIndex(s => !s.done);
   const C = 2 * Math.PI * 22;
   $('#detBody').innerHTML = `<div class="dhead" style="--c:${col}">
-    <div style="flex:1"><span class="dtag" style="--c:${col}">${DOM[DI[t.domain]].zh} ${DOM[DI[t.domain]].k}</span><h2 style="margin-top:6px">${esc(t.title)}</h2></div>
+    <div style="flex:1"><span class="dtag" style="--c:${col}">${DOM[DI[t.domain]].zh}</span><h2 style="margin-top:6px">${esc(t.title)}</h2></div>
     <svg class="ring-pct" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/>
       <circle cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 27 27)" style="filter:drop-shadow(0 0 4px ${col})"/>
       <text x="27" y="31" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-size="12">${Math.round(p * 100)}%</text></svg></div>
@@ -1298,17 +1476,18 @@ async function startNativeRec(target, btn, hint){
     if (nRec) { try { await LS.stop(); } catch(e) {} return; }
     try {
       const {available} = await LS.available();
-      if (!available) return say('这台手机没有系统语音识别服务：装一个「讯飞输入法」或在系统设置里启用语音服务，也可以用输入法自带的语音键');
+      if (!available) return say('语音转文字要连云端：先在设置里登录账号（这台手机没有可用的系统语音识别）');
       nRec = {subs: []};
       nRec.subs.push(await LS.addListener('partial', d => {
         if (typeof d.text === 'string') { target.value = d.text; target.dispatchEvent(new Event('input')); }
       }));
+      nRec.subs.push(await LS.addListener('state', d => { if (d.message) say(d.message); }));
       nRec.subs.push(await LS.addListener('done', d => {
         nRec.subs.forEach(s => s.remove && s.remove()); btn.classList.remove('rec'); nRec = null;
         if (typeof d.text === 'string' && d.text) { target.value = d.text; target.dispatchEvent(new Event('input')); }
         say(d.error ? d.error + '，可以修改后提交' : '识别完成，可以修改后提交');
       }));
-      btn.classList.add('rec'); say('连续听写中… 点「停止」结束，说久了不会断');
+      btn.classList.add('rec'); say('正在听… 说完点「停止」，说久了也不会断');
       if (P.Haptics) P.Haptics.impact({style: 'MEDIUM'}).catch(() => {});
       await LS.start({base: target.value || ''});
     } catch(e) { btn.classList.remove('rec'); nRec = null; say('语音识别出错：' + (e.message || e)); }
@@ -1441,7 +1620,7 @@ function remind(t, s){
   el.innerHTML = `<div class="ic">${new Date(s.due).getHours()}:${pad(new Date(s.due).getMinutes())}</div><div style="flex:1;min-width:0"><b>${s.main ? '1 小时后截止 · ' : ''}${esc(s.t)}</b><small>${DOM[DI[t.domain]].zh} · ${esc(t.title)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
   el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 6500);
   if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('星环中台 · ' + s.t, {body: t.title}); } catch(e) {}
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('星环 · ' + s.t, {body: t.title}); } catch(e) {}
 }
 function flash(msg){
   const el = $('#toast'); el.style.setProperty('--c', '#45e6f5');
@@ -1709,7 +1888,7 @@ async function doUpdate(){
   const U = P.Updater;
   if (!(await U.canInstall()).allowed) {
     hideUpdate();
-    if (await askConfirm('需要允许安装更新', {text: '安卓要求先给「星环中台」打开「安装未知应用」权限，只需要开一次。\n开好后返回 App，会自动继续更新。', ok: '去开启'})) {
+    if (await askConfirm('需要允许安装更新', {text: '安卓要求先给「星环」打开「安装未知应用」权限，只需要开一次。\n开好后返回 App，会自动继续更新。', ok: '去开启'})) {
       store.set('nexus.updResume', 1); U.openInstallSettings();
     }
     return;

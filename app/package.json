@@ -1,8 +1,8 @@
 {
   "name": "nexus-ring",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "星环中台：个人任务中台安卓 App",
+  "description": "星环：个人任务管理安卓 App",
   "scripts": {
     "sync": "cap sync android",
     "open": "cap open android",

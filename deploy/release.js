@@ -36,7 +36,7 @@ const AND = BUILD.replace(/\//g, '\\') + '\\android';
 run(`"${AND}\\gradlew.bat" assembleDebug --no-daemon -q`, AND);   // 写完整路径：这台机器的 cmd 不在当前目录里找可执行文件
 const apk = path.join(BUILD, 'android/app/build/outputs/apk/debug/app-debug.apk');
 if (!fs.existsSync(apk)) throw new Error('没有生成 APK');
-const out = path.join(ROOT, `星环中台-v${version}.apk`);
+const out = path.join(ROOT, `星环-v${version}.apk`);
 fs.copyFileSync(apk, out);
 console.log(`    ${(fs.statSync(apk).size / 1048576).toFixed(1)} MB → ${out}`);
 // 部署包里的安装包也换成最新的，以后重装服务器时版本一致
