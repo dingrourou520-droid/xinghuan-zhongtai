@@ -1,0 +1,2377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#05070c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="星环">
+<title>星环</title>
+<style>
+/* 字体打包在 App 里，离线可用；中文用系统字体 */
+@font-face{font-family:"Michroma";src:url(fonts/michroma.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jbmono-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jbmono-600.woff2) format("woff2");font-weight:600;font-display:swap}
+:root{
+  --bg:#04060b; --panel:rgba(12,18,30,.72); --panel2:rgba(18,26,42,.9); --line:rgba(170,205,255,.16); --line2:rgba(170,205,255,.32);
+  --tx:#e8eef8; --dim:#7f8ba3; --mute:#4c566b; --cyan:#45e6f5; --amber:#ff9a1f; --red:#ff4d5e; --green:#2fd27a; --blue:#4f8bff; --violet:#c27bff;
+  --mono:"JetBrains Mono","Noto Sans SC",ui-monospace,Menlo,monospace; --cjk:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; --title:"Michroma","Noto Sans SC",sans-serif;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--cjk);overflow-x:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+#app{max-width:480px;margin:0 auto;min-height:100vh;position:relative;padding:0 16px calc(110px + var(--safe-b));
+  background:radial-gradient(120% 60% at 50% 28%,rgba(40,70,130,.16),transparent 70%)}
+#stars{position:fixed;inset:0;pointer-events:none;opacity:.55;z-index:0}
+#app>*{position:relative;z-index:1}
+/* —— 设计升级：HUD 四角、双语小标、扫描线、暗角 —— */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px),radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(0,0,0,.65))}
+.hud{--k:rgba(170,215,255,.55);position:relative;
+  background:
+    linear-gradient(var(--k),var(--k)) top left/10px 1px no-repeat,linear-gradient(var(--k),var(--k)) top left/1px 10px no-repeat,
+    linear-gradient(var(--k),var(--k)) top right/10px 1px no-repeat,linear-gradient(var(--k),var(--k)) top right/1px 10px no-repeat,
+    linear-gradient(var(--k),var(--k)) bottom left/10px 1px no-repeat,linear-gradient(var(--k),var(--k)) bottom left/1px 10px no-repeat,
+    linear-gradient(var(--k),var(--k)) bottom right/10px 1px no-repeat,linear-gradient(var(--k),var(--k)) bottom right/1px 10px no-repeat,
+    linear-gradient(180deg,rgba(20,30,50,.55),rgba(8,12,22,.72));
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.lab{display:flex;align-items:baseline;gap:8px;font:10px var(--mono);letter-spacing:.22em;color:var(--mute);text-transform:uppercase}
+.lab b{font-weight:600;color:var(--cyan);letter-spacing:.1em}
+.lab span{font-family:var(--cjk);letter-spacing:.12em;color:var(--dim);text-transform:none;font-size:11px}
+.lab::after{content:"";flex:1;height:1px;align-self:center;background:linear-gradient(90deg,var(--line2),transparent)}
+.sec{margin-top:22px}
+.status{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:10px var(--mono);letter-spacing:.14em;color:var(--dim)}
+.status i{width:6px;height:6px;border-radius:50%;background:var(--mute)}
+.status.on i{background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2.4s ease-in-out infinite}
+.status.off i{background:var(--amber)}
+@keyframes blink{50%{opacity:.35}}
+.num{font-variant-numeric:tabular-nums}
+
+/* 顶栏 */
+.top{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 0 4px}
+.brand b{display:block;font-family:var(--title);font-size:21px;letter-spacing:.06em;font-weight:400;line-height:1.1}
+.brand small{display:block;font-size:12px;color:var(--dim);margin-top:4px;letter-spacing:.12em}
+.brand small i{font-style:normal;color:var(--cyan);font-family:var(--mono)}
+.tbtns{display:flex;gap:6px;flex-shrink:0}
+.tbtn{height:30px;padding:0 10px;border:1px solid var(--line2);font-size:12px;color:var(--dim);background:rgba(8,12,20,.6);display:flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0}
+.tbtn:active{background:rgba(69,230,245,.12);color:var(--tx)}
+
+/* 星环 */
+.ringwrap{position:relative;margin:2px -16px 0;aspect-ratio:1/1;touch-action:manipulation}
+#ring{width:100%;height:100%;display:block}
+.ringwrap canvas.gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.ringtag{position:absolute;top:12px;left:16px;z-index:2;font:9px var(--mono);letter-spacing:.24em;color:var(--mute);pointer-events:none}
+.ringtag b{display:block;font-weight:400;color:var(--dim);margin-top:3px;letter-spacing:.14em}
+.vbtn{position:absolute;top:8px;right:16px;height:28px;padding:0 10px;font:11px var(--mono);color:var(--dim);border:1px solid var(--line2);background:rgba(4,6,11,.55);z-index:2;letter-spacing:.08em}
+.vbtn b{color:var(--cyan);font-weight:600;margin-left:4px}
+.ringcap{position:absolute;left:0;right:0;bottom:2px;text-align:center;font:11px var(--mono);color:var(--mute);letter-spacing:.1em;pointer-events:none}
+.filterpill{position:absolute;bottom:24px;left:16px;z-index:2;background:rgba(4,6,11,.6);font:11px var(--mono);padding:3px 8px;border:1px solid var(--line2);color:var(--dim);display:none}
+.filterpill.on{display:block}
+
+/* 指标 */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6px;padding:12px 12px 10px}
+.stats::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;background:repeating-linear-gradient(90deg,rgba(170,215,255,.22) 0 1px,transparent 1px 8px)}
+.stat{padding:10px 0 10px 10px;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0;padding-left:0}
+.stat small{display:block;font-size:11px;color:var(--dim)}
+.stat small i{display:block;font:9px var(--mono);font-style:normal;letter-spacing:.2em;color:var(--mute);margin-bottom:3px}
+.stat b{display:block;font:600 26px var(--mono);margin-top:4px;letter-spacing:.01em;font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(170,215,255,.25)}
+.stat b em{font-style:normal;font-size:12px;color:var(--dim);font-weight:400;margin-left:2px}
+.stat.warn b{color:var(--red)}
+
+/* NEXT 卡片 */
+.next{margin-top:12px;padding:14px 14px 14px 16px;overflow:hidden}
+.next::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,var(--cyan));box-shadow:0 0 12px var(--c,var(--cyan))}
+.next .lbl{font:11px var(--mono);color:var(--cyan);letter-spacing:.14em;display:flex;justify-content:space-between}
+.next .lbl span:last-child{color:var(--dim);letter-spacing:0}
+.next h3{margin:6px 0 2px;font-size:16px;font-weight:500}
+.next p{margin:0;font-size:12px;color:var(--dim)}
+.next .cd{font:600 30px var(--mono);margin-top:8px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.next .cd small{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
+.next .acts{display:flex;gap:8px;margin-top:10px}
+.btn{height:34px;padding:0 14px;border:1px solid var(--line2);font-size:13px;background:rgba(8,12,20,.6)}
+.btn.pri{border-color:var(--cyan);color:var(--cyan);background:rgba(69,230,245,.1)}
+.btn:active{filter:brightness(1.4)}
+
+/* 标签页 */
+.tabs{display:flex;margin-top:10px;padding:3px;border:1px solid var(--line);background:rgba(8,12,22,.6)}
+.tab{flex:1;height:34px;font-size:13px;color:var(--dim);position:relative;transition:color .2s,background .2s}
+.tab.on{color:var(--tx)}
+.tab.on{background:linear-gradient(180deg,rgba(69,230,245,.16),rgba(69,230,245,.05));box-shadow:inset 0 0 0 1px rgba(69,230,245,.45)}
+.tab.on::after{content:"";position:absolute;left:50%;top:-4px;width:14px;height:2px;margin-left:-7px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.tab i{font-style:normal;font:11px var(--mono);color:var(--mute);margin-left:4px}
+.panel{display:none;padding-top:10px}
+.panel.on{display:block}
+.empty{padding:28px 0;text-align:center;color:var(--mute);font-size:13px}
+
+/* 时间线 */
+.tl{position:relative;padding-left:58px}
+.tl::before{content:"";position:absolute;left:46px;top:6px;bottom:6px;width:1px;background:linear-gradient(var(--line2),transparent)}
+.ti{position:relative;padding:8px 0 8px 12px;display:flex;gap:10px;align-items:flex-start}
+.ti .tm{position:absolute;left:-58px;top:9px;width:40px;text-align:right;font:12px var(--mono);color:var(--dim)}
+.ti .tm small{display:block;font-size:10px;color:var(--mute)}
+.ti .dot{position:absolute;left:-16px;top:13px;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.ti.late .tm{color:var(--red)}
+.ti .bd{flex:1;min-width:0}
+.ti .bd b{display:block;font-size:14px;font-weight:500;line-height:1.35}
+.ti .bd span{display:block;font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chk{width:24px;height:24px;flex:none;border:1px solid var(--line2);display:grid;place-items:center;margin-top:2px}
+.chk svg{width:14px;height:14px;opacity:0}
+.chk.on{border-color:var(--green);background:rgba(47,210,122,.15)}
+.chk.on svg{opacity:1}
+.dtag{display:inline-block;font:10px var(--mono);padding:1px 5px;border:1px solid var(--c);color:var(--c);margin-right:6px;vertical-align:1px}
+
+/* 任务卡 */
+.fchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.fchip{flex:none;height:28px;padding:0 10px;border:1px solid var(--line);font-size:12px;color:var(--dim)}
+.fchip.on{border-color:var(--c,var(--cyan));color:var(--tx);background:rgba(255,255,255,.04)}
+.card{border:1px solid rgba(170,205,255,.1);background:linear-gradient(180deg,rgba(20,30,50,.5),rgba(8,12,22,.7));padding:12px 12px 12px 14px;margin-bottom:8px;position:relative}
+.card::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;background:var(--c)}
+.card h4{margin:0;font-size:15px;font-weight:500;padding-right:56px}
+.card .pct{position:absolute;right:12px;top:12px;font:600 14px var(--mono);color:var(--c)}
+.card .meta{font-size:12px;color:var(--dim);margin-top:4px}
+.bar{height:3px;background:rgba(255,255,255,.07);margin-top:10px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--c);box-shadow:0 0 8px var(--c);transition:width .6s}
+.steps-mini{display:flex;gap:3px;margin-top:6px}
+.steps-mini i{flex:1;height:3px;background:rgba(255,255,255,.08)}
+.steps-mini i.d{background:var(--c)}
+
+/* 关联洞察 */
+.ins{border:1px solid rgba(170,205,255,.1);background:linear-gradient(180deg,rgba(20,30,50,.5),rgba(8,12,22,.7));padding:12px;margin-bottom:8px}
+.ins .k{font:11px var(--mono);color:var(--cyan);letter-spacing:.1em}
+.ins h4{margin:4px 0 8px;font-size:14px;font-weight:500}
+.ins .pair{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.ins .pair b{font-weight:400;color:var(--tx);padding:2px 6px;border:1px solid var(--line)}
+
+/* 悬浮按钮 */
+.fab{position:fixed;right:max(16px,calc(50% - 224px));bottom:calc(22px + var(--safe-b));width:64px;height:64px;border-radius:50%;z-index:30;
+  background:radial-gradient(circle at 50% 50%,#fff 0 3px,rgba(170,215,255,.85) 5px,rgba(69,230,245,.28) 14px,rgba(8,14,26,.95) 22px);
+  box-shadow:0 0 0 1px rgba(170,215,255,.45),0 0 26px rgba(69,230,245,.35),inset 0 0 18px rgba(69,230,245,.25)}
+.fab::before,.fab::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px dashed rgba(170,215,255,.45);animation:spin 14s linear infinite}
+.fab::after{inset:5px;border:1px solid rgba(170,215,255,.25);border-top-color:var(--cyan);animation-duration:3.5s;animation-direction:reverse}
+.fab span{position:absolute;inset:0;display:grid;place-items:center;font-size:26px;font-weight:300;color:#04060b}
+.fab.busy{animation:pulse 1s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{box-shadow:0 0 0 1px rgba(170,215,255,.6),0 0 46px rgba(69,230,245,.7)}}
+
+/* 底部抽屉 */
+.mask{position:fixed;inset:0;background:rgba(2,4,8,.6);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:40;opacity:0;pointer-events:none;transition:opacity .25s}
+.mask.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;z-index:41;background:linear-gradient(180deg,rgba(14,22,38,.98),rgba(6,10,18,.99));
+  border-top:1px solid var(--line2);padding:10px 16px calc(16px + var(--safe-b));transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.25,1);max-height:88vh;overflow-y:auto}
+.sheet.on{transform:none}
+.sheet .grab{width:40px;height:4px;background:var(--line2);margin:0 auto 10px;border-radius:2px}
+.sheet h2{margin:0 0 4px;font:400 15px var(--title);letter-spacing:.08em}
+.sheet .sub{font-size:12px;color:var(--dim);margin-bottom:12px}
+textarea{width:100%;min-height:110px;resize:none;background:rgba(0,0,0,.35);border:1px solid var(--line2);color:var(--tx);font:15px/1.6 var(--cjk);padding:10px;outline:none}
+textarea:focus{border-color:var(--cyan)}
+.cap-row{display:flex;align-items:center;gap:12px;margin-top:12px}
+.mic{width:56px;height:56px;border-radius:50%;flex:none;border:1px solid var(--line2);display:grid;place-items:center;position:relative;background:rgba(8,12,20,.8)}
+.mic svg{width:22px;height:22px}
+.mic.rec{border-color:var(--red);color:var(--red)}
+.mic.rec::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--red);animation:ping 1.2s ease-out infinite}
+@keyframes ping{from{opacity:.8;transform:scale(.9)}to{opacity:0;transform:scale(1.35)}}
+.cap-hint{flex:1;font-size:12px;color:var(--dim);line-height:1.5}
+.submit{width:100%;height:46px;margin-top:12px;border:1px solid var(--cyan);color:#04060b;background:var(--cyan);font-size:15px;font-weight:500;letter-spacing:.1em;box-shadow:0 0 20px rgba(69,230,245,.35)}
+.submit:disabled{opacity:.35;box-shadow:none}
+.samples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.samples button{font-size:12px;color:var(--dim);border:1px dashed var(--line2);padding:4px 8px}
+
+/* 解析层 */
+#parse{position:fixed;inset:0;z-index:50;background:rgba(3,5,10,.96);display:none;overflow-y:auto}
+#parse.on{display:block}
+.pz{max-width:480px;margin:0 auto;padding:18px 16px calc(24px + var(--safe-b))}
+.pz .hd{display:flex;align-items:center;gap:12px}
+.scan{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--line2);position:relative}
+.scan::before{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid transparent;border-top-color:var(--cyan);animation:spin .9s linear infinite}
+.scan::after{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.scan.ok::before{animation:none;border-color:var(--green)}
+.scan.ok::after{background:var(--green);box-shadow:0 0 14px var(--green)}
+.pz .hd b{display:block;font:400 14px var(--title);letter-spacing:.08em}
+.pz .hd small{font:12px var(--mono);color:var(--dim)}
+.raw{margin-top:16px;padding:12px;border:1px solid var(--line);font-size:15px;line-height:1.9;background:rgba(255,255,255,.02)}
+.raw{position:relative;overflow:hidden}
+.raw.scanning::after{content:"";position:absolute;left:0;right:0;top:0;height:40%;background:linear-gradient(180deg,transparent,rgba(69,230,245,.16),transparent);animation:scanline 1.6s ease-in-out infinite}
+@keyframes scanline{from{transform:translateY(-100%)}to{transform:translateY(250%)}}
+.raw mark{background:none;color:inherit;border-bottom:2px solid transparent;transition:all .35s;padding:0 1px}
+.raw mark.on{color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);text-shadow:0 0 10px var(--c)}
+.seglegend{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--dim)}
+.seglegend i{display:inline-block;width:8px;height:8px;margin-right:4px;background:var(--c);vertical-align:0}
+.ptask{margin-top:14px;border:1px solid var(--line2);background:var(--panel);padding:12px;opacity:0;transform:translateY(12px);transition:all .45s}
+.ptask.on{opacity:1;transform:none}
+.ptask .ph{display:flex;align-items:center;gap:8px}
+.ptask .ph input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px dashed var(--line2);color:var(--tx);font:500 16px var(--cjk);padding:4px 0;outline:none}
+.ptask .ph select{background:#0a1020;color:var(--c);border:1px solid var(--c);font:12px var(--mono);height:26px}
+.segs{display:grid;grid-template-columns:64px 1fr;gap:6px 10px;margin-top:10px;font-size:13px}
+.segs dt{color:var(--c);font-size:12px;padding-top:2px}
+.segs dd{margin:0;display:flex;flex-wrap:wrap;gap:4px}
+.segs dd span{padding:1px 6px;border:1px solid var(--line);font-size:12px}
+.segs dd .none{color:var(--mute);border:0;padding:1px 0}
+.flow{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.flow .fl{font:11px var(--mono);color:var(--dim);letter-spacing:.1em;margin-bottom:6px}
+.fstep{display:flex;gap:10px;position:relative;padding:5px 0 5px 0;opacity:0;transform:translateX(-8px);transition:all .35s}
+.fstep.on{opacity:1;transform:none}
+.fstep::before{content:"";position:absolute;left:8px;top:22px;bottom:-6px;width:1px;background:var(--line2)}
+.fstep:last-child::before{display:none}
+.fstep i{width:17px;height:17px;flex:none;border-radius:50%;border:1px solid var(--c);display:grid;place-items:center;font:10px var(--mono);font-style:normal;color:var(--c);margin-top:1px;background:var(--bg)}
+.fstep div{flex:1;font-size:13px}
+.fstep small{display:block;font:11px var(--mono);color:var(--dim)}
+.pacts{display:flex;gap:10px;margin-top:18px}
+.pacts .btn{flex:1;height:44px}
+
+/* 详情 */
+.dhead{display:flex;align-items:flex-start;gap:10px}
+.dhead h2{flex:1;font:500 18px var(--cjk);letter-spacing:0;margin:0}
+.ring-pct{width:54px;height:54px;flex:none}
+.wf{margin-top:14px}
+/* 子任务分组头：主任务下挂的每一块 */
+.subg .subb{display:none}
+.subg.open .subb{display:block}
+.subh{cursor:pointer;display:flex;align-items:center;gap:8px;margin:12px 0 4px;padding:6px 8px;border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(255,255,255,.05),transparent)}
+.subh:first-child{margin-top:4px}
+.subh i{font:10px var(--mono);font-style:normal;color:var(--c);letter-spacing:.1em}
+.subh i::before{content:"SUB·"}
+.subh b{flex:1;font-size:13px;font-weight:600}
+.subh span{font:11px var(--mono);color:var(--dim)}
+.subh em{width:7px;height:7px;border-right:1px solid var(--dim);border-bottom:1px solid var(--dim);transform:rotate(-45deg);transition:transform .2s;margin:0 2px 0 4px}
+.subg.open .subh em{transform:rotate(45deg)}
+.subg.all .subh b{color:var(--dim)}
+/* 列表里的主任务：点一下展开子任务 */
+.card.has-sub{cursor:pointer}
+.subtog{margin-top:8px;font:11px var(--mono);color:var(--c);letter-spacing:.06em}
+.subtog::after{content:"";display:inline-block;width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin:0 0 3px 8px;transition:transform .2s}
+.card.ex .subtog::after{transform:rotate(-135deg);margin-bottom:-1px}
+.sublist{margin-top:8px;border-top:1px dashed var(--line)}
+.subrow{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 0 8px 12px;border-bottom:1px solid rgba(255,255,255,.04);position:relative}
+.subrow::before{content:"";position:absolute;left:2px;top:14px;width:5px;height:5px;border-radius:50%;background:var(--c)}
+.subrow b{font-size:13px;font-weight:500}
+.subrow span{font:11px var(--mono);color:var(--c)}
+.subrow small{grid-column:1/-1;font-size:11px;color:var(--dim)}
+.subrow.all b,.subrow.all span{color:var(--dim)}
+.subrow.more{display:block;font-size:12px;color:var(--c);border-bottom:0}
+.subrow.more::before{display:none}
+.subov{margin-top:14px;padding:10px 12px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.subov .fl{font:11px var(--mono);color:var(--c);letter-spacing:.1em;margin-bottom:2px}
+.subov .subrow{cursor:pointer}
+.subov .subrow:last-child{border-bottom:0}
+.wstep{display:flex;gap:12px;position:relative;padding-bottom:14px}
+.wstep::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:rgba(255,255,255,.08)}
+.wstep.done::before{background:var(--c);box-shadow:0 0 6px var(--c)}
+.wstep:last-child::before{display:none}
+.wstep .nd{width:28px;height:28px;flex:none;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;font:12px var(--mono);background:var(--bg);position:relative;z-index:1}
+.wstep.done .nd{border-color:var(--c);background:var(--c);color:#04060b;box-shadow:0 0 12px var(--c)}
+.wstep.cur .nd{border-color:var(--c);color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.wstep .wb{flex:1;padding-top:3px}
+.wstep .wb b{display:block;font-size:14px;font-weight:500}
+.wstep.done .wb b{color:var(--dim);text-decoration:line-through}
+.wstep .wb small{font:11px var(--mono);color:var(--dim)}
+.wstep .wb small.late{color:var(--red)}
+.dacts{display:flex;gap:8px;margin-top:6px}
+.dacts .btn{flex:1}
+.quote{margin-top:12px;font-size:12px;color:var(--dim);border-left:2px solid var(--line2);padding:4px 10px;line-height:1.6}
+
+/* 一键更新 */
+.updmeta{font:11px var(--mono)!important;letter-spacing:.06em;color:var(--mute)!important;margin-bottom:8px!important}
+.updbar{position:relative;height:22px;margin-top:14px;border:1px solid var(--line2);background:rgba(0,0,0,.3)}
+.updbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(69,230,245,.35),var(--cyan));box-shadow:0 0 12px var(--cyan);transition:width .2s}
+.updbar span{position:relative;display:block;text-align:center;font:600 11px/20px var(--mono);color:#fff;letter-spacing:.1em}
+
+/* 确认框 */
+.ask{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(2,4,8,.66);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.ask.on{display:flex;animation:askin .18s ease-out}
+.askbox{width:min(340px,100%);padding:18px 18px 16px;background-color:#0a111e;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.askk{font:10px var(--mono);letter-spacing:.24em;color:var(--cyan)}
+.ask.danger .askk{color:var(--red)}
+.askbox h3{margin:8px 0 6px;font-size:17px;font-weight:500;line-height:1.4}
+.askbox p{margin:0;font-size:13px;color:var(--dim);line-height:1.7;white-space:pre-line}
+.askbox p:empty{display:none}
+.askacts{display:flex;gap:10px;margin-top:18px}
+.askacts .btn{flex:1;height:42px;font-size:14px}
+.ask.danger #askYes{border-color:var(--red);color:var(--red);background:rgba(255,77,94,.1)}
+@keyframes askin{from{opacity:0}to{opacity:1}}
+
+/* 提醒 */
+.toast{position:fixed;left:50%;top:12px;transform:translate(-50%,-140%);width:min(448px,calc(100% - 24px));z-index:80;background:rgba(14,22,38,.97);border:1px solid var(--c,var(--cyan));
+  box-shadow:0 0 30px rgba(69,230,245,.25);padding:12px 14px;transition:transform .4s cubic-bezier(.2,.9,.25,1);display:flex;gap:12px;align-items:center}
+.toast.on{transform:translate(-50%,0)}
+.toast .ic{width:36px;height:36px;border-radius:50%;flex:none;border:1px solid var(--c,var(--cyan));display:grid;place-items:center;color:var(--c,var(--cyan));font:600 13px var(--mono)}
+.toast b{display:block;font-size:14px;font-weight:500}
+.toast small{font-size:12px;color:var(--dim)}
+.toast .btn{height:30px;padding:0 10px;font-size:12px;flex:none}
+
+/* 模拟手机桌面 + 系统悬浮球 */
+#home{position:fixed;inset:0;z-index:60;display:none;background:
+  radial-gradient(80% 50% at 20% 10%,rgba(90,60,180,.45),transparent 70%),radial-gradient(70% 50% at 90% 80%,rgba(20,120,160,.4),transparent 70%),#0b0f1c}
+#home.on{display:block}
+.hm{max-width:480px;margin:0 auto;height:100%;position:relative;padding:14px 22px}
+.hm .sb{display:flex;justify-content:space-between;font:600 13px var(--mono);color:#fff}
+.hm .clock{text-align:center;margin-top:46px;font:200 64px var(--cjk);color:#fff;letter-spacing:.02em}
+.hm .date{text-align:center;color:rgba(255,255,255,.75);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 10px;margin-top:56px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:rgba(255,255,255,.85)}
+.app i{width:54px;height:54px;border-radius:15px;background:var(--g);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.app i svg{width:26px;height:26px;stroke:#fff;fill:none;stroke-width:1.8}
+.hm .tip{position:absolute;left:22px;right:22px;bottom:calc(30px + var(--safe-b));font-size:12px;color:rgba(255,255,255,.6);text-align:center;line-height:1.6}
+#bubble{position:fixed;width:58px;height:58px;border-radius:50%;z-index:65;touch-action:none;cursor:grab;
+  background:radial-gradient(circle,#fff 0 2px,rgba(170,215,255,.85) 4px,rgba(69,230,245,.3) 12px,rgba(6,10,20,.92) 20px);
+  box-shadow:0 0 0 1px rgba(170,215,255,.5),0 6px 24px rgba(0,0,0,.5),0 0 22px rgba(69,230,245,.4);transition:left .3s cubic-bezier(.2,.9,.25,1),opacity .2s}
+#bubble.drag{transition:none}
+#bubble svg{position:absolute;inset:0;animation:spin 10s linear infinite}
+#bubble .bdg{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font:600 11px/20px var(--mono);text-align:center;padding:0 5px;box-shadow:0 0 10px var(--red)}
+#bubble.ping{animation:pulse .5s 3}
+.qp{position:fixed;z-index:66;width:min(320px,calc(100% - 32px));background:rgba(10,16,30,.97);border:1px solid var(--line2);box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 24px rgba(69,230,245,.18);padding:12px;display:none}
+.qp.on{display:block}
+.qp .qh{display:flex;justify-content:space-between;align-items:center;font:11px var(--mono);color:var(--cyan);letter-spacing:.12em;margin-bottom:8px}
+.qp .qn{font-size:13px;color:var(--tx);border:1px solid var(--line);padding:8px;margin-bottom:8px}
+.qp .qn small{display:block;color:var(--dim);font-size:11px;margin-bottom:2px}
+.qp textarea{min-height:70px;font-size:14px}
+.qp .qrow{display:flex;gap:8px;margin-top:8px}
+.qp .qrow .btn{flex:1;height:38px}
+
+/* 设置 */
+.field{margin-top:12px}
+.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:6px}
+.tokhint{display:block;margin-top:6px;font:11px var(--mono);color:var(--dim)}
+.field input{width:100%;height:40px;background:rgba(0,0,0,.35);border:1px solid var(--line2);color:var(--tx);padding:0 10px;font:13px var(--mono);outline:none}
+.note{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px}
+
+/* 账号 */
+.lgin{position:fixed;inset:0;z-index:90;background:rgba(4,6,11,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;padding:20px}
+.lgin.on{display:flex}
+.lgbox{width:100%;max-width:380px;padding:20px 18px 16px}
+.lgk{font:10px var(--mono);letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;margin-bottom:6px}
+.lgbox h2{margin:0 0 4px;font:400 17px var(--title);letter-spacing:.06em}
+.lgs{font-size:12px;color:var(--dim);line-height:1.7;margin:0 0 4px}
+.lghint{min-height:17px;font:11px var(--mono);color:var(--dim);margin-top:8px;line-height:1.6}
+.lghint.err{color:var(--red)}
+.lghint.ok{color:var(--green)}
+.lgfoot{display:flex;justify-content:space-between;gap:10px;margin-top:12px}
+.lgt{flex:1;height:32px;font-size:12px;color:var(--dim);border:1px solid var(--line2)}
+.lgt:active{color:var(--tx);border-color:var(--cyan)}
+.acct{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
+.acct .av{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid var(--cyan);color:var(--cyan);display:grid;place-items:center;font:600 13px var(--mono)}
+.acct .an{flex:1;min-width:0}
+.acct .an b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct .an small{display:block;font:10px var(--mono);color:var(--dim);letter-spacing:.08em}
+.syncstate{font:10px var(--mono);color:var(--mute);letter-spacing:.1em;padding:2px 6px;border:1px solid var(--line2)}
+.syncstate.on{color:var(--green);border-color:rgba(47,210,122,.45)}
+.syncstate.busy{color:var(--amber);border-color:rgba(255,154,31,.45)}
+
+
+/* ================= 设计系统 v2 =================
+   一套字体：中文与界面统一用系统黑体（鸿蒙 / MiSans / 苹方 / 思源），等宽只给纯数字（时钟、倒计时、计数）
+   一种线：发丝线两档（--line / --line2），去掉扫描线、HUD 角标、虚线和满屏辉光
+   一组圆角：16 卡片 / 12 输入与分段 / 10 按钮 / 胶囊标签；色彩降饱和，只让星环自己发光 */
+:root{
+  --bg:#05070c; --tx:#e9eef6; --dim:#8e99ad; --mute:#5b6579;
+  --line:rgba(190,210,240,.09); --line2:rgba(190,210,240,.17);
+  --cyan:#5fe3ef; --amber:#f2a65a; --red:#ff6b78; --green:#46d39a; --blue:#6e9bff; --violet:#b48cff;
+  --ui:"HarmonyOS Sans SC","MiSans","PingFang SC","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --code:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --cjk:var(--ui); --mono:var(--ui); --title:var(--ui);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  --r-lg:16px; --r-md:12px; --r-sm:10px;
+}
+html,body{font-family:var(--ui);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:.01em}
+
+.num{font-family:var(--code)}
+
+/* 卡片：玻璃 + 发丝线，不再用四角括号 */
+.hud{background:var(--glass);border:1px solid var(--line);border-radius:var(--r-lg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* 顶栏 */
+.top{align-items:center;padding:16px 0 8px}
+.brand .eyebrow{display:block;font:500 9.5px var(--code);letter-spacing:.34em;color:var(--mute)}
+.brand b{font:600 22px/1.25 var(--ui);letter-spacing:.1em;margin-top:3px}
+.brand .meta{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.brand .meta #clk{font:500 12px var(--code);color:var(--tx);font-style:normal;letter-spacing:.02em}
+.status{margin-left:0;padding:2px 8px 2px 7px;border-radius:999px;background:rgba(255,255,255,.045);font:500 10.5px var(--ui);letter-spacing:.03em}
+.status:empty{display:none}
+.status i{width:5px;height:5px}
+.status.on i{box-shadow:none}
+.tbtn{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.035);font-size:12.5px;color:var(--tx)}
+.tbtn svg{opacity:.7}
+
+/* 星环区域保持原样（用户要求不动），这里不覆盖 .ringwrap 内的任何样式 */
+.ringwrap{--mono:"JetBrains Mono","Noto Sans SC",ui-monospace,Menlo,monospace;--cyan:#45e6f5;--line2:rgba(170,205,255,.32);--dim:#7f8ba3;--mute:#4c566b}
+
+/* 指标 */
+.stats{padding:14px 2px;margin-top:4px}
+.stats::after{display:none}
+.stat{padding:2px 14px;border-left:1px solid var(--line)}
+.stat small{font-size:12px}
+.stat small i{font:500 9px var(--code);letter-spacing:.26em;margin-bottom:4px}
+.stat b{font:500 28px var(--code);text-shadow:none;margin-top:6px;letter-spacing:-.01em}
+.stat b em{font:400 12px var(--ui)}
+
+/* 分区标题：中文为主，英文做小注 */
+.sec{margin-top:28px}
+.lab{align-items:center;gap:10px;font:600 15px var(--ui);letter-spacing:.06em;color:var(--tx);text-transform:none}
+.lab i{font:500 9px var(--code);font-style:normal;letter-spacing:.3em;color:var(--mute)}
+.lab::after{background:linear-gradient(90deg,var(--line2),transparent)}
+
+/* 下一步 */
+.next{padding:16px 16px 14px 18px;margin-top:12px}
+.next::before{top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;box-shadow:none}
+.next .lbl{font:500 12px var(--ui);letter-spacing:.02em;color:var(--c,var(--cyan))}
+.next h3{margin:8px 0 4px;font-size:17px;font-weight:600;line-height:1.45}
+.next p{font-size:12.5px;line-height:1.6}
+.next .cd{font:500 30px var(--code);letter-spacing:-.01em;margin-top:10px}
+.next .cd small{font:400 12px var(--ui)}
+.next .cd em{font:500 17px var(--ui);font-style:normal;margin:0 4px 0 1px;vertical-align:2px}
+.next .cd em:first-child{margin-left:0}
+.next .acts{display:flex;gap:8px;margin-top:14px}
+.next .acts .btn{flex:1;white-space:nowrap;padding:0 8px}
+
+/* 按钮 */
+.btn{height:38px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line2);background:rgba(255,255,255,.04);font-size:13px;color:var(--tx);transition:transform .12s,background .2s}
+.btn.pri{background:color-mix(in srgb,var(--cyan) 15%,transparent);border-color:color-mix(in srgb,var(--cyan) 45%,transparent);color:var(--cyan);font-weight:500}
+.btn:active{filter:none;transform:scale(.97);background:rgba(255,255,255,.08)}
+.submit{height:48px;border:0;border-radius:var(--r-md);background:var(--cyan);color:#04121a;font-weight:600;letter-spacing:.12em;box-shadow:0 10px 26px -12px rgba(95,227,239,.7)}
+.submit:active{transform:scale(.99)}
+
+/* 分段标签 */
+.tabs{margin-top:12px;padding:4px;border-radius:var(--r-md);border:1px solid var(--line);background:rgba(255,255,255,.025)}
+.tab{height:36px;border-radius:9px;font-size:13.5px}
+.tab.on{background:rgba(255,255,255,.08);box-shadow:none;font-weight:600}
+.tab.on::after{display:none}
+.tab i{font:500 11px var(--code);color:var(--mute)}
+.panel{padding-top:12px}
+
+/* 时间线 */
+.tl{padding-left:62px}
+.tl::before{left:50px}
+.ti{padding:10px 0 10px 12px}
+.ti .tm{left:-64px;top:11px;width:40px;font:500 12.5px var(--code);color:var(--tx)}
+.ti .tm small{font:400 10.5px var(--ui);color:var(--mute);margin-top:3px}
+.ti.late .tm,.ti.late .tm small{color:var(--red)}
+.ti .dot{left:-16.5px;top:16px;width:8px;height:8px;box-shadow:0 0 0 3px var(--bg),0 0 0 4px color-mix(in srgb,var(--c) 35%,transparent)}
+.ti .bd b{font-size:14.5px;line-height:1.45}
+.ti .bd span{font-size:12px;margin-top:4px}
+.chk{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);transition:background .2s,border-color .2s}
+.chk.on{background:var(--green);border-color:var(--green)}
+.chk.on svg path{stroke:#04121a}
+.dtag{font:500 10.5px var(--ui);padding:1px 7px;border:0;border-radius:999px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);letter-spacing:.04em;vertical-align:1.5px}
+
+/* 任务卡 / 洞察 */
+.fchips{gap:6px;padding-bottom:10px}
+.fchip{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.fchip.on{background:color-mix(in srgb,var(--c,var(--cyan)) 14%,transparent);border-color:color-mix(in srgb,var(--c,var(--cyan)) 45%,transparent);color:var(--tx)}
+.card,.ins{border:1px solid var(--line);border-radius:var(--r-md);background:var(--glass);padding:14px 14px 14px 16px;margin-bottom:10px;overflow:hidden}
+.card::before{top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0}
+.card h4{font-size:15px;font-weight:600;line-height:1.45}
+.card .pct{top:14px;right:14px;font:500 14px var(--code)}
+.card .meta{font-size:12px;margin-top:5px;line-height:1.55}
+.steps-mini{gap:4px;margin-top:10px}
+.steps-mini i{border-radius:2px;background:rgba(255,255,255,.07)}
+.subtog{font:500 12px var(--ui);letter-spacing:.02em}
+.sublist{border-top:1px solid var(--line)}
+.subrow{border-bottom-color:var(--line)}
+.subrow span{font:500 11px var(--code)}
+.ins .k{font:600 11px var(--ui);letter-spacing:.08em}
+.ins h4{font-size:14.5px;font-weight:600}
+.ins .pair b{border-radius:999px;padding:3px 10px;border-color:var(--line2)}
+.empty{color:var(--mute);font-size:13px;padding:32px 0}
+
+/* 悬浮按钮：留光，减辉光 */
+.fab{box-shadow:0 0 0 1px rgba(190,230,255,.35),0 12px 30px -8px rgba(0,0,0,.75),0 0 20px rgba(95,227,239,.25)}
+.fab::before{border-color:rgba(190,230,255,.28)}
+
+/* 抽屉 / 输入 */
+.mask{background:rgba(2,4,8,.55)}
+.sheet{border-radius:22px 22px 0 0;border-top:1px solid var(--line2);background:linear-gradient(180deg,#0f1625,#090d16);padding:10px 18px calc(18px + var(--safe-b))}
+.sheet .grab{width:36px;background:rgba(255,255,255,.18);margin-bottom:14px}
+.sheet h2{font:600 18px var(--ui);letter-spacing:.04em;margin:0 0 6px}
+.sheet .sub{font-size:12.5px;line-height:1.6;margin-bottom:14px}
+textarea,.field input{border-radius:var(--r-sm);background:rgba(255,255,255,.035);border:1px solid var(--line2);font-family:var(--ui);transition:border-color .2s,box-shadow .2s}
+textarea{padding:12px;font-size:15px}
+textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 14%,transparent)}
+.field{margin-top:14px}
+.field label{font-size:12.5px;margin-bottom:7px}
+.field input{height:44px;padding:0 12px;font:14px var(--ui)}
+.tokhint{font:11.5px var(--ui)}
+.samples button{border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:rgba(255,255,255,.02)}
+.mic{width:54px;height:54px;background:rgba(255,255,255,.04)}
+.cap-hint{font-size:12.5px}
+.note{font-size:12.5px}
+
+/* 详情 */
+.dhead h2{font:600 19px/1.45 var(--ui)}
+.segs{gap:8px 12px;margin-top:14px}
+.segs dt{font-weight:500}
+.segs dd span{border:0;border-radius:999px;background:rgba(255,255,255,.06);padding:2px 10px}
+.segs dd .none{background:none;padding:2px 0}
+.subov{border-radius:var(--r-md);background:rgba(255,255,255,.025);padding:12px 14px}
+.subov .fl,.flow .fl{font:600 11px var(--ui);letter-spacing:.1em}
+.subh{border-radius:0 10px 10px 0;padding:8px 10px}
+.subh i{font:500 10px var(--code)}
+.subh span{font:500 11px var(--code)}
+.wstep .nd{font:500 12px var(--code)}
+.wstep.done .nd,.wstep.done::before{box-shadow:none}
+.wstep .wb b{font-size:14.5px;line-height:1.45}
+.wstep .wb small{font:12px var(--ui)}
+.quote{border-left-color:var(--line2);font-size:12.5px}
+
+/* 浮层：解析 / 确认 / 提示 / 账号 */
+.pz .hd b{font:600 15px var(--ui);letter-spacing:.04em}
+.pz .hd small{font:12px var(--ui)}
+.raw,.ptask{border-radius:var(--r-md)}
+.fstep small{font:12px var(--ui)}
+.askbox{border:1px solid var(--line2);border-radius:18px;background:#0b111d}
+.askk,.lgk{font:500 11px var(--ui);letter-spacing:.18em}
+.askbox h3{font-weight:600}
+.updbar{border-radius:999px;overflow:hidden}
+.updbar span{font:600 11px/20px var(--code)}
+.toast{border-radius:14px;border:1px solid color-mix(in srgb,var(--c,var(--cyan)) 40%,transparent);background:rgba(13,20,34,.97);box-shadow:0 18px 40px -12px rgba(0,0,0,.75)}
+.toast .ic{font:500 13px var(--code);border-color:color-mix(in srgb,var(--c,var(--cyan)) 55%,transparent)}
+.toast .btn{height:32px}
+.lgbox{border-radius:20px;padding:24px 20px 18px}
+.lgbox h2{font:600 22px var(--ui);letter-spacing:.04em;margin-top:4px}
+.lgt{height:38px;border-radius:var(--r-sm);font-size:12.5px}
+.lghint{font:12px var(--ui)}
+.acct{border-radius:var(--r-md);background:rgba(255,255,255,.03)}
+.acct .av{font:600 13px var(--ui)}
+.acct .an small{font:11px var(--ui);letter-spacing:.02em}
+.syncstate{border-radius:999px;font:500 10.5px var(--ui);padding:2px 8px}
+.qp{border-radius:16px}
+
+/* 苹果网页版：隐藏安卓专属功能；顶部让出刘海 */
+#btnMin,.field:has(#apiUrl),.field:has(#apiTok),.cap-row:has(#btnTest),.field:has(#lgUrl),
+.cap-row:has(#btnOverlay),#permNote,.field:has(+ .cap-row #btnOverlay),.cap-row:has(#btnUpd),.field:has(+ .cap-row #btnUpd){display:none!important}
+#app{padding-top:env(safe-area-inset-top,0px)}
+.toast{top:calc(12px + env(safe-area-inset-top,0px))}
+.iosbar{display:none;position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:35;padding:12px 14px;border-radius:14px;
+  background:rgba(13,20,34,.96);border:1px solid var(--line2);box-shadow:0 18px 40px -12px rgba(0,0,0,.75);font-size:13px;line-height:1.6;color:var(--tx)}
+.iosbar.on{display:block}
+.iosbar b{color:var(--cyan)}
+.iosbar button{float:right;margin-left:10px;color:var(--dim);font-size:12px}
+.sclink{display:flex;gap:8px;margin-top:8px}
+.sclink input{flex:1;min-width:0;height:38px;border-radius:var(--r-sm);border:1px solid var(--line2);background:rgba(255,255,255,.035);color:var(--tx);padding:0 10px;font:12px var(--code)}
+.steps-ol{margin:8px 0 0;padding-left:20px;font-size:12.5px;color:var(--dim);line-height:1.8}
+.steps-ol b{color:var(--tx);font-weight:500}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span class="eyebrow">NEXUS RING</span><b>星环</b><div class="meta"><i id="clk" class="num">--:--:--</i><span class="status" id="core"><i></i>CORE</span><span class="status" id="who"></span></div></div>
+    <div class="tbtns">
+      <button class="tbtn" id="btnMin" title="退到后台，变成悬浮球"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>后台</button>
+      <button class="tbtn" id="btnSet">设置</button>
+    </div>
+  </header>
+
+  <section class="ringwrap">
+    <div class="ringtag"><span>NEURAL TASK RING</span><b id="ringFps"></b></div>
+    <canvas id="ring" aria-label="任务星环：中心为今日，四个星团为工程、业务、物业、杂项，外环为未来24小时时间轴"></canvas>
+    <div class="filterpill" id="fpill"></div>
+    <button class="vbtn" id="vmode" type="button">视角 <b>环绕</b></button>
+    <div class="ringcap">单指拖动旋转 · 双指缩放 · 点星看任务 · 点团只看这条线</div>
+  </section>
+
+  <div class="stats hud">
+    <div class="stat"><small><i>TODAY</i>今日节点</small><b id="sToday">0</b></div>
+    <div class="stat"><small><i>LIVE</i>进行中</small><b id="sLive">0</b></div>
+    <div class="stat" id="sLateBox"><small><i>RISK</i>逾期 / 风险</small><b id="sLate">0</b></div>
+  </div>
+
+  <div class="sec"><div class="lab"><span>下一步</span><i>NEXT</i></div></div>
+  <div class="next hud" id="next"></div>
+
+  <div class="sec"><div class="lab"><span>任务甲板</span><i>FLIGHT DECK</i></div></div>
+  <nav class="tabs">
+    <button class="tab on" data-p="pTl">今日航线<i id="nTl"></i></button>
+    <button class="tab" data-p="pAll">全部任务<i id="nAll"></i></button>
+    <button class="tab" data-p="pIns">关联洞察<i id="nIns"></i></button>
+  </nav>
+  <section class="panel on" id="pTl"></section>
+  <section class="panel" id="pAll"></section>
+  <section class="panel" id="pIns"></section>
+</div>
+
+<div class="iosbar" id="iosbar"><button id="iosbarX">知道了</button>装到主屏幕，像 App 一样用：点 Safari 底部 <b>分享</b> → <b>添加到主屏幕</b>。之后从主屏图标打开，才能收到提醒。</div>
+<button class="fab" id="fab" aria-label="记录新事项"><span>+</span></button>
+
+<div class="mask" id="mask"></div>
+
+<!-- 录入 -->
+<div class="sheet" id="sCap">
+  <div class="grab"></div>
+  <h2>随手记</h2>
+  <div class="sub">想到什么说什么，杂乱也没关系，AI 会拆成任务和步骤</div>
+  <textarea id="capText" placeholder="例：明天下午3点去3号楼和张工对接消防验收，带上竣工图纸。另外周五前给李总报价。"></textarea>
+  <div class="samples" id="samples"></div>
+  <div class="cap-row">
+    <button class="mic" id="mic" aria-label="语音输入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <div class="cap-hint" id="micHint">点麦克风说话，识别结果会接在文字后面。可以一口气说多件事。</div>
+  </div>
+  <button class="submit" id="capGo" disabled>确认 · 后台拆解</button>
+</div>
+
+<!-- 详情 -->
+<div class="sheet" id="sDet"><div class="grab"></div><div id="detBody"></div></div>
+
+<!-- 设置 -->
+<div class="sheet" id="sSet">
+  <div class="grab"></div>
+  <h2>设置</h2>
+  <div class="field"><label>账号</label></div>
+  <div id="acctBox"></div>
+  <div class="cap-row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="btnAcct">登录 / 注册</button><span class="cap-hint" id="acctHint">登录后任务按账号独立存云端，多人使用互不可见</span></div>
+  <div class="field"><label>云端服务地址</label><input id="apiUrl" placeholder="https://你的域名  或  http://电脑局域网IP:8787" inputmode="url"></div>
+  <div class="field"><label>访问口令（用手机扫电脑上的配对码自动填入，或长按输入框粘贴）</label><input id="apiTok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"><small id="tokHint" class="tokhint"></small></div>
+  <div class="cap-row"><button class="btn" id="btnTest">测试连接</button><span class="cap-hint" id="testHint">双核：A = glm-4-plus 主力，B = glm-4-flash 兜底；都连不上时用本地规则</span></div>
+  <div class="field"><label>后台悬浮球与提醒</label></div>
+  <div class="cap-row" style="flex-wrap:wrap;margin-top:0"><button class="btn" id="btnOverlay">悬浮窗权限</button><button class="btn" id="btnBattery">电池白名单</button><button class="btn" id="btnNotify">通知权限</button><button class="btn" id="btnBubble">悬浮球：开</button><button class="btn" id="btnBrief">晨报：开</button></div>
+  <div class="note" id="permNote">国产手机要同时打开「悬浮窗」「自启动」「后台运行 / 电池不优化」，提醒和悬浮球才不会被系统杀掉。</div>
+  <div class="field"><label>版本与更新</label></div>
+  <div class="cap-row" style="margin-top:0"><button class="btn" id="btnUpd">检查更新</button><span class="cap-hint" id="verHint">当前版本 —</span></div>
+  <div class="field"><label>到点提醒（推到 iPhone 通知栏）</label></div>
+  <div class="cap-row" style="margin-top:0;flex-wrap:wrap"><button class="btn pri" id="btnPush">开启提醒</button><button class="btn" id="btnPushTest">发一条测试</button><span class="cap-hint" id="pushHint">需要先登录，并从主屏幕图标打开星环</span></div>
+  <div class="field"><label>Siri / 轻点背面 · 一句话记任务</label></div>
+  <div id="scBox" class="note" style="margin-top:0">登录后这里会给出你专属的快捷指令地址。</div>
+  <div class="cap-row"><button class="btn" id="btnResplitAll">AI 重新拆解进行中的任务</button><button class="btn" id="btnReset">重置示例数据</button></div>
+  <button class="submit" id="setSave">保存</button>
+</div>
+
+<!-- 解析过程 -->
+<div id="parse"><div class="pz">
+  <div class="hd"><div class="scan" id="scan"></div><div><b id="pzT">PARSING · 拆解中</b><small id="pzS">识别信息段…</small></div></div>
+  <div class="raw" id="pzRaw"></div>
+  <div class="seglegend" id="pzLeg"></div>
+  <div id="pzTasks"></div>
+  <div class="pacts" id="pzActs" style="display:none"><button class="btn" id="pzBack">返回修改</button><button class="btn pri" id="pzOk">确认生成</button></div>
+</div></div>
+
+<!-- 一键更新 -->
+<div id="upd" class="ask" role="dialog" aria-modal="true" aria-labelledby="updT"><div class="askbox hud">
+  <div class="askk">UPDATE · 新版本</div><h3 id="updT"></h3><p id="updMeta" class="updmeta"></p><p id="updNotes"></p>
+  <div class="updbar" id="updBar" hidden><i id="updFill"></i><span id="updPct">0%</span></div>
+  <div class="askacts"><button class="btn" id="updNo">以后再说</button><button class="btn pri" id="updYes">立即更新</button></div>
+</div></div>
+
+<!-- 确认框：替代系统 confirm（安卓 WebView 里按钮是英文 OK / Cancel） -->
+<div id="ask" class="ask" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="askbox hud">
+  <div class="askk" id="askK">CONFIRM</div><h3 id="askT"></h3><p id="askP"></p>
+  <div class="askacts"><button class="btn" id="askNo">取消</button><button class="btn pri" id="askYes">确认</button></div>
+</div></div>
+
+<!-- 登录 / 注册 -->
+<div class="lgin" id="lg">
+  <div class="lgbox hud">
+    <div class="lgk">ACCOUNT · 账号</div>
+    <h2 id="lgTitle">登录</h2>
+    <p class="lgs" id="lgDesc">每个账号的任务、步骤、提醒都是独立的，互不可见。</p>
+    <div class="field"><label>服务地址</label><input id="lgUrl" placeholder="https://你的域名 或 http://电脑IP:8787" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div class="field"><label>用户名</label><input id="lgName" placeholder="3~20 位，中英文数字" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div class="field"><label>密码</label><input id="lgPass" type="password" placeholder="至少 6 位" autocomplete="current-password"></div>
+    <div class="lghint" id="lgHint"></div>
+    <button class="submit" id="lgGo">登录</button>
+    <div class="lgfoot">
+      <button class="lgt" id="lgSwitch">没有账号？去注册</button>
+      <button class="lgt" id="lgLater">先用本地模式</button>
+    </div>
+  </div>
+</div>
+
+<!-- 提醒 -->
+<div class="toast" id="toast"></div>
+
+<!-- 模拟：App 退到后台后的手机桌面 -->
+<div id="home"><div class="hm">
+  <div class="sb"><span id="hmT">--:--</span><span>5G ▮▮▮ 86%</span></div>
+  <div class="clock" id="hmC">--:--</div><div class="date" id="hmD"></div>
+  <div class="grid" id="hmGrid"></div>
+  <div class="tip">【模拟】这是 App 退到后台后的手机桌面。<br>星环球可拖动、自动吸边；单击 = 快速记录，长按 = 回到星环。</div>
+</div></div>
+<div id="bubble" style="display:none"><svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="26" fill="none" stroke="rgba(170,215,255,.5)" stroke-dasharray="3 4"/><path d="M29 3a26 26 0 0 1 26 26" fill="none" stroke="#45e6f5" stroke-width="2"/></svg><span class="bdg" id="bdg">0</span></div>
+<div class="qp" id="qp">
+  <div class="qh"><span>QUICK · 悬浮记录</span><button id="qpX" style="color:var(--dim)">✕</button></div>
+  <div class="qn" id="qpNext"></div>
+  <textarea id="qpText" placeholder="说一句或打一句，提交即拆解"></textarea>
+  <div class="qrow"><button class="btn" id="qpMic">🎙 语音</button><button class="btn pri" id="qpGo">确认</button></div>
+  <div class="qrow"><button class="btn" id="qpOpen">打开星环</button></div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/CopyShader.js"></script>
+<script src="lib/LuminosityHighPassShader.js"></script>
+<script src="lib/EffectComposer.js"></script>
+<script src="lib/RenderPass.js"></script>
+<script src="lib/ShaderPass.js"></script>
+<script src="lib/UnrealBloomPass.js"></script>
+<script src="ring3d.js"></script>
+<script>
+'use strict';
+/* ================= 0. 工具 ================= */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const TAU = Math.PI * 2, H = 36e5, MIN = 6e4, DAY = 864e5;
+const pad = n => String(n).padStart(2, '0');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rgba = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+/* ---------- 原生桥：在安卓 App 里走原生插件，在电脑浏览器里预览时走模拟 ---------- */
+const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const P = NATIVE ? Cap.Plugins : {};
+const DEFAULT_SERVER = location.origin;                 // 苹果网页版：接口都走本站网关      // 云端解析服务（部署脚本会在服务器上启动它）
+const server = () => DEFAULT_SERVER;
+const localISO = (d = new Date()) => {                   // 带本地时区偏移的 ISO，后端据此理解「明天」「周五」
+  const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.abs(o) / 60 | 0)}:${pad(Math.abs(o) % 60)}`;
+};
+const cleanTok = v => { const m = String(v || '').match(/[?&#]t=([0-9a-zA-Z]+)/); return m ? m[1] : cleanTokRaw(v); };   // 粘贴整条配对链接也认
+const cleanTokRaw = v => String(v || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\s​-‍﻿　]/g, '');
+const token = () => cleanTok(store.get('nexus.token', ''));
+
+/* ================= 账号：注册 / 登录 / 云端同步 =================
+   两种模式：
+   · 账号模式（多人用）：登录后任务按账号独立存云端，换手机登录同一账号数据还在，互不可见
+   · 本地模式（一个人用）：什么都不登录，数据只存在这台手机上，沿用原来的 APP_TOKEN 解析 */
+let auth = (() => { const a = store.get('nexus.auth', null); return a && a.token && a.user ? a : null; })();
+const isCloud = () => !!auth;
+/* 每个账号一份本地缓存；没登录时用原来的 nexus.tasks.v1（兼容老版本数据） */
+const taskKey = () => auth ? 'nexus.acct.' + auth.user.id : 'nexus.tasks.v1';
+const syncKey = () => 'nexus.sync.' + (auth ? auth.user.id : 'local');
+/* 请求头：登录了就带自己的令牌（服务端按令牌识别用户、分开计额度），否则带原来的 APP_TOKEN */
+const apiHeaders = (extra) => Object.assign({'Content-Type': 'application/json'}, extra || {},
+  auth ? {Authorization: 'Bearer ' + auth.token} : {});
+const apiToken = () => auth ? auth.token : token();      // 悬浮球后台那条通道只带一个头
+const WK = '日一二三四五六';
+/* 时间一律写具体日期：2026年12月6日 14:15 */
+const fmtDay = ts => { const d = new Date(ts); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+const fmtHM = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtWhen = ts => `${fmtDay(ts)} ${fmtHM(ts)}`;
+const fmtShort = ts => { const d = new Date(ts); return `${d.getMonth() + 1}月${d.getDate()}日 ${fmtHM(ts)}`; };   // 星环文字带、时间轴这种窄位置
+function fmtLeft(ms){
+  const neg = ms < 0; ms = Math.abs(ms);
+  const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / H), m = Math.floor(ms % H / MIN), s = Math.floor(ms % MIN / 1000);
+  const t = d ? `${d}天 ${pad(h)}:${pad(m)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return (neg ? '已超 ' : '') + t;
+}
+
+/* ================= 1. 领域配置：你的三条线 + 杂项（关键词可以继续补） ================= */
+const DOM = [
+  {k:'ENG',  zh:'工程', col:'#ff9a1f', kw:['工地','施工','图纸','监理','验收','混凝土','钢筋','隐蔽','进度款','变更','签证','总包','分包','安全检查','脚手架','浇筑','施工方','设计院','项目部','竣工','消防','整改','质检','材料进场'],
+   follow:'整改项闭环 · 资料归档'},
+  {k:'BIZ',  zh:'业务', col:'#4f8bff', kw:['客户','合同','报价','投标','标书','回款','商务','招标','签约','发票','付款','供应商','采购','预算','汇报','对账','方案','谈判'],
+   follow:'发出纪要 · 约定下一步'},
+  {k:'PROP', zh:'物业', col:'#2fd27a', kw:['物业','业主','小区','保洁','保安','电梯','维修','漏水','停车','绿化','物业费','投诉','巡检','门禁','水电','年检','消控','例会','栋'],
+   follow:'回访业主 · 登记台账'},
+  {k:'MISC', zh:'杂项', col:'#c27bff', kw:['报销','体检','孩子','家里','快递','银行','保险','车检','学习','读书'],
+   follow:'确认完成'}
+];
+const DI = Object.fromEntries(DOM.map((d, i) => [d.k, i]));
+const SEG = {people:{zh:'关联人员', col:'#45e6f5'}, time:{zh:'时间节点', col:'#ffd23f'}, place:{zh:'地点', col:'#2fd27a'}, prep:{zh:'任务准备', col:'#ff5cae'}, domain:{zh:'归属', col:'#a9b6ff'}};
+
+/* ================= 2. 本地解析（演示用；正式版由后端大模型返回同样结构） ================= */
+const SUR = '王李张刘陈杨赵黄周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶阎余潘杜戴夏钟汪田任姜范方石姚谭廖邹熊金陆郝孔白崔康毛邱秦江史顾侯邵孟龙万段雷钱汤尹黎易常武乔贺赖龚文';
+const RE_PERSON = new RegExp(`(?:小|老)?[${SUR}](?:总监|总工|经理|主任|师傅|老师|书记|工|总|姐|哥)`, 'g');
+const RE_ROLE = /(监理|甲方|业主|设计院|总包|分包|施工方|供应商|财务|维保单位|电梯公司|保洁队|保安队|领导)/g;
+const RE_PLACE = /([一-龥A-Za-z0-9]{1,10}?(?:小区|工地|项目部|号楼|栋|会议室|公司|现场|机房|大厦|园区|广场|地下室|车库|楼顶|配电房|泵房))/g;
+const RE_PREP = /(?:带上|带好|准备好?|打印|携带|记得带|需要带|提前准备|备好)([^，。；,;！!]+)/g;
+const CN = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'日':7,'天':7,'七':7};
+
+function parseTime(s, base){
+  const d = new Date(base), hit = [];
+  let dayset = false, timeset = false, weekday = false, night = /晚/.test(s), m;
+  if ((m = s.match(/(大后天|后天|明天|明早|明晚|今天|今晚|今早|今儿)/))) {
+    const off = {今天:0,今儿:0,今晚:0,今早:0,明天:1,明早:1,明晚:1,后天:2,大后天:3}[m[1]];
+    d.setDate(d.getDate() + off); dayset = true; hit.push(m[0]);
+    if (/晚/.test(m[1])) { d.setHours(20, 0, 0, 0); timeset = true; }
+    if (/早/.test(m[1])) { d.setHours(8, 30, 0, 0); timeset = true; }
+  } else if ((m = s.match(/(下周|下礼拜|本周|这周|周|星期|礼拜)([一二三四五六日天七])/))) {
+    const w = CN[m[2]], cur = d.getDay() || 7;
+    let diff = /下/.test(m[1]) ? w - cur + 7 : (w - cur + 7) % 7;
+    d.setDate(d.getDate() + diff); dayset = weekday = true; hit.push(m[0]);
+  } else if ((m = s.match(/(?:(\d{1,2})月)?(\d{1,2})[号日](?![楼院线门栋])/))) {
+    if (m[1]) d.setMonth(+m[1] - 1);
+    d.setDate(+m[2]); dayset = true; hit.push(m[0]);
+    if (!m[1] && d < base - DAY) d.setMonth(d.getMonth() + 1);
+  } else if ((m = s.match(/(\d+|[一二三两四五六七])天(?:后|内|之内|以内)/))) {
+    const n = +m[1] || {'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7}[m[1]];
+    d.setDate(d.getDate() + n); dayset = true; hit.push(m[0]);
+  }
+  if ((m = s.match(/(上午|早上|中午|下午|晚上|傍晚)?\s*(\d{1,2})(?:点|:|：|时)(半|(\d{1,2})分?)?/))) {
+    let h = +m[2]; const p = m[1];
+    if (/下午|晚上|傍晚/.test(p || '') && h < 12) h += 12;
+    if (p === '中午' && h < 6) h += 12;
+    if (!p && (h < 7 || (night && h < 12))) h += 12;               // 「今晚8点」= 20:00
+    d.setHours(h, m[3] === '半' ? 30 : (m[4] ? +m[4] : 0), 0, 0); timeset = true; hit.push(m[0].trim());
+  } else if ((m = s.match(/(上午|早上|中午|下午|晚上|傍晚|下班前|中午前)/))) {
+    const map = {上午:9,早上:8,中午:12,中午前:11,下午:14,晚上:19,傍晚:17,下班前:17};
+    d.setHours(map[m[1]], map[m[1]] === 17 ? 30 : 0, 0, 0); timeset = true; hit.push(m[0]);
+  }
+  const deadline = /(?:[一二三四五六日天七号晚]|点|\d)(?:之)?前/.test(s);   // 「周五前」「20号前」是截止，不是开始（「提前」不算）
+  if (!timeset) d.setHours(deadline ? 17 : dayset ? 9 : 18, deadline ? 30 : 0, 0, 0);
+  if (d < base) d.setDate(d.getDate() + (weekday ? 7 : dayset ? 0 : 1));
+  return {ts: +d, hit, found: dayset || timeset};
+}
+
+function classify(s){
+  const sc = DOM.map(d => d.kw.reduce((n, k) => n + (s.includes(k) ? 1 : 0), 0));
+  const best = sc.indexOf(Math.max(...sc));
+  return sc[best] > 0 ? DOM[best].k : 'MISC';
+}
+function uniq(a){ return [...new Set(a.filter(Boolean))]; }
+
+function parseClause(text, base){
+  const people = uniq([...(text.match(RE_PERSON) || []), ...(text.match(RE_ROLE) || [])]);
+  const tm = parseTime(text, base);
+  let noTime = text; tm.hit.forEach(h => noTime = noTime.replace(h, '，'));          // 先挖掉时间词，地点里就不会混进「今晚8点前」
+  const places = uniq([...noTime.matchAll(RE_PLACE)].map(m => m[1].replace(/^.*(?:[去到在和跟与给把对从至赴于，]|处理|检查|巡检|查看|回访|前)/, ''))).filter(p => p.length > 1);
+  const prep = [];
+  for (const m of text.matchAll(RE_PREP)) m[1].split(/和|、|及|以及|跟/).forEach(x => { x = x.trim().replace(/^(好|上)/, ''); if (x && x.length < 16) prep.push(x); });
+  let title = text;
+  [...tm.hit, ...(text.match(RE_PREP) || [])].forEach(h => title = title.replace(h, ''));
+  title = title.replace(/^(之前|以前|前)/, '').replace(/^(记得|提醒我|帮我|要|需要|得|我要)/, '').replace(/^[，,\s]+|[，,。\s]+$/g, '').replace(/[，,]{2,}/g, '，');
+  if (title.length > 22) title = title.slice(0, 21) + '…';
+  return {title: title || text.slice(0, 16), domain: classify(text), people, place: places[0] || '', prep: uniq(prep), due: tm.ts, timeFound: tm.found, repeat: localRepeat(text),
+          spans: {people, time: tm.hit, place: places, prep: uniq(prep)}};
+}
+/* 本地规则的周期识别（云端不可用时的兜底）：每天 / 每N天 / 每周X / 每N周 / 每月X号 */
+function localRepeat(text){
+  let m = text.match(/每隔?(\d+|[一二两三四五六七八九十]+)天/);
+  if (m) return {unit: 'day', n: cnNum(m[1]) || 1};
+  if (/每天|每日/.test(text)) return {unit: 'day', n: 1};
+  m = text.match(/每隔?(\d+|[一二两三四五六七八九十]+)[个]?周(?:[的星期]*([一二三四五六日天]))?/);
+  if (m) return {unit: 'week', n: cnNum(m[1]) || 1, on: m[2] ? (m[2] === '日' || m[2] === '天' ? 7 : '一二三四五六'.indexOf(m[2]) + 1) : null};
+  m = text.match(/每[个]?月(?:(\d{1,2})[号日]?)?/);
+  if (m && /每[个]?月/.test(text)) return {unit: 'month', n: 1, on: m[1] ? +m[1] : null};
+  return null;
+}
+function cnNum(s){
+  if (/^\d+$/.test(s)) return +s;
+  const map = {'一': 1, '两': 2, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10};
+  return map[s[0]] || 0;
+}
+
+function buildSteps(t, base){
+  const lead = t.due - base, steps = [];
+  // 隔天以上的事：前一天上班时间联系 / 准备；当天的事：按剩余时间比例往前排
+  const eve = hr => { const d = new Date(t.due - DAY); d.setHours(hr, 0, 0, 0); return +d; };
+  const work = ts => {                                   // 落在 20:00~次日 08:00 的挪回上班时间
+    const d = new Date(ts), h = d.getHours();
+    if (h >= 20) d.setHours(19, 0, 0, 0);
+    else if (h < 8) { d.setDate(d.getDate() - 1); d.setHours(18, 0, 0, 0); }
+    return +d;
+  };
+  const at = (frac, hr) => Math.min(t.due - 15 * MIN, Math.max(base + 10 * MIN, lead > 16 * H && eve(hr) > base ? eve(hr) : work(t.due - lead * frac)));
+  if (t.people.length) steps.push({t: `联系 ${t.people.slice(0, 3).join('、')} 确认安排`, due: at(.6, 10)});
+  if (t.prep.length) steps.push({t: `准备：${t.prep.join('、')}`, due: at(.35, 16)});
+  if (!steps.length) steps.push({t: '明确目标与所需资料', due: at(.5, 10)});
+  steps.push({t: t.title, due: t.due, main: true});
+  const fu = new Date(t.due + DAY); fu.setHours(10, 0, 0, 0);
+  steps.push({t: DOM[DI[t.domain]].follow, due: +fu});
+  steps.sort((a, b) => a.due - b.due);
+  return steps.map(s => ({...s, done: false, remind: remindAt(s), notified: false}));
+}
+/* 提醒时间：主步骤（截止点）提前 1 小时进通知栏，其它步骤到点提醒 */
+const LEAD = H;
+const remindAt = s => s.main ? s.due - LEAD : s.due;
+
+/* 一段杂乱的话 → 多个任务：按句号/另外/还有切开，「带上…」这类补充并到上一条 */
+function localParse(text, base = Date.now()){
+  const parts = text.split(/[。；;！!\n]|另外|还有就是|还有|然后|顺便|再就是/).map(s => s.trim()).filter(s => s.length >= 3);
+  const groups = [];
+  for (const p of parts) {
+    if (groups.length && /^(记得|要)?(带上|带好|准备|打印|携带|备好)/.test(p)) groups[groups.length - 1] += '，' + p;
+    else groups.push(p);
+  }
+  const tasks = groups.map(g => { const t = parseClause(g, base); t.raw = g; t.steps = buildSteps(t, base); return t; });
+  return {tasks: [asOneTask(tasks, text)]};
+}
+
+/* 一次录入 = 一个主任务。拆出多块时，每块作为子任务挂在主任务下：步骤带 sub = 子任务名，界面按子任务分组 */
+function asOneTask(list, text){
+  if (list.length <= 1) return list[0];
+  const cnt = {}; list.forEach(t => cnt[t.domain] = (cnt[t.domain] || 0) + 1);
+  const steps = list.flatMap(t => t.steps.map(s => ({...s, sub: s.sub || t.title})));
+  steps.sort((a, b) => a.due - b.due);
+  return {
+    title: `${list[0].title} 等 ${list.length} 项`, domain: Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0],
+    people: uniq(list.flatMap(t => t.people)), place: uniq(list.map(t => t.place))[0] || '', prep: uniq(list.flatMap(t => t.prep)),
+    due: Math.max(...list.map(t => t.due)), timeFound: list.some(t => t.timeFound !== false), steps, repeat: (list.find(t => t.repeat) || {}).repeat || null,
+    spans: ['people', 'time', 'place', 'prep'].reduce((o, k) => (o[k] = uniq(list.flatMap(t => (t.spans && t.spans[k]) || [])), o), {}), raw: text
+  };
+}
+const subsOf = t => [...new Set(t.steps.map(s => s.sub || ''))];             // [''] = 没有子任务
+/* 每个子任务的概况：名称、进度、下一步 */
+const subInfo = t => subsOf(t).map(name => { const st = t.steps.filter(s => (s.sub || '') === name);
+  return {name, done: st.filter(s => s.done).length, n: st.length, next: st.find(s => !s.done)}; });
+/* 步骤列表按子任务分组：row(s, i, n) 渲染单步，i 是在 t.steps 里的下标，n 是组内序号；
+   isOpen(name) 决定该组默认展开还是收起（不传 = 全部展开），点组头可切换 */
+function groupSteps(t, row, isOpen){
+  const subs = subsOf(t);
+  if (subs.length === 1 && !subs[0]) return t.steps.map((s, i) => row(s, i, i + 1)).join('');
+  return subs.map((name, k) => { const idx = t.steps.map((s, i) => (s.sub || '') === name ? i : -1).filter(i => i >= 0);
+    const done = idx.filter(i => t.steps[i].done).length;
+    const open = !isOpen || isOpen(name), all = done === idx.length;
+    return `<div class="subg${open ? ' open' : ''}${all ? ' all' : ''}"><div class="subh" data-subt="1"><i>${k + 1}</i><b>${esc(name || '其它')}</b><span>${all ? '✓ ' : ''}${done}/${idx.length}</span><em></em></div><div class="subb">${idx.map((i, n) => row(t.steps[i], i, n + 1)).join('')}</div></div>`; }).join('');
+}
+
+/* 云端双核解析；超时 / 断网 / 口令错时退回本地规则，保证随时能记 */
+async function parseInput(text, onStage, adjust){
+  try {
+    onStage && onStage(`连接云端 · 核心 A glm-4-plus`);
+    const r = await fetch(server() + '/api/parse', {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined,
+      headers: apiHeaders({'X-App-Token': apiToken()}), body: JSON.stringify({text, now: localISO(), adjust: !!adjust})});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j && Array.isArray(j.tasks) && j.tasks.length) {
+      j.via = `核心 ${j.core} · ${j.model} · ${(j.ms / 1000).toFixed(1)}s`;
+      normalize(j, text); j.tasks = [asOneTask(j.tasks, text)]; return j;
+    }
+    throw new Error(j.error || 'HTTP ' + r.status);
+  } catch(e) {
+    console.warn('云端解析失败，改用本地规则', e);
+    const res = localParse(text); res.via = `本地规则（云端不可用：${String(e.message || e).slice(0, 40)}）`; return res;
+  }
+}
+/* 后端返回的字段可能不全：补齐，保证界面不崩 */
+function normalize(j, text){
+  const base = Date.now();
+  j.tasks.forEach(t => {
+    t.domain = DI[t.domain] != null ? t.domain : classify(t.title || text);
+    if (t.time_found === false) t.timeFound = false;
+    t.people = t.people || []; t.prep = t.prep || []; t.place = t.place || '';
+    t.due = t.due ? +new Date(t.due) : base + DAY;
+    t.raw = t.raw || text;
+    /* 周期：服务端给了就用（本地规则兜底时 parseClause 已生成） */
+    if (t.repeat && /^(day|week|month)$/.test(t.repeat.unit)) {
+      t.repeat = {unit: t.repeat.unit, n: Math.max(1, +t.repeat.n || 1), on: (t.repeat.on >= 1 && t.repeat.on <= 31) ? +t.repeat.on : null};
+    } else t.repeat = null;
+    t.spans = t.spans || {people: t.people, time: [], place: t.place ? [t.place] : [], prep: t.prep};
+    t.steps = (t.steps && t.steps.length ? t.steps.map(s => ({t: s.t || s.title, due: s.due ? +new Date(s.due) : t.due, main: !!s.main, ...(s.sub ? {sub: String(s.sub)} : {})}))
+      : buildSteps(t, base)).map(s => ({...s, done: false, remind: remindAt(s), notified: false}));
+  });
+  return j;
+}
+
+/* ================= 3. 数据 ================= */
+let tasks = store.get(taskKey(), null) || [];      // 账号模式下本机可能还没缓存，等云端拉回来
+// 旧版主步骤是提前 30 分钟提醒：统一改成提前 1 小时
+if (tasks) tasks.forEach(t => t.steps.forEach(s => { if (s.main && !s.done && s.remind !== remindAt(s)) { s.remind = remindAt(s); if (s.remind > Date.now()) s.notified = false; } }));
+let selId = null, filter = null;
+const SAMPLES = [
+  '明天下午3点去3号楼和张工对接消防验收，带上竣工图纸和消防检测报告',
+  '下周一上午10点给华东客户发项目报价，提前准备成本测算表，跟李总确认折扣',
+  '今晚8点前处理阳光小区2栋业主投诉漏水，联系维修王师傅上门',
+  '后天下午物业例会，准备电梯年检台账和保洁考核表',
+  '后天上午10点工地安全检查，和监理一起。另外3天后报销差旅费'
+];
+function seed(){
+  const base = Date.now(); tasks = [];
+  SAMPLES.forEach(s => localParse(s, base).tasks.forEach(t => addTask(t, true)));
+  tasks[0].steps[0].done = true; tasks[2].steps[0].done = true; tasks[3].steps[0].done = true;
+  // 再放一条已经逾期的，让「风险」有内容
+  const late = parseClause('对接设计院出图纸变更单', base); late.raw = '对接设计院出图纸变更单';
+  late.due = base - 3 * H; late.steps = buildSteps(late, base - 2 * DAY); addTask(late, true);
+  tasks.forEach(t => { t.demo = true; });          // 示例数据标记一下：不上云、不会被「重新拆解」碰到
+  save();
+}
+const isDemo = t => t.demo || SAMPLES.includes(t.raw) || DEMO.includes(t.raw) || t.raw === '对接设计院出图纸变更单';
+function addTask(t, quiet){
+  const o = {id: 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: t.title, domain: t.domain, people: t.people, place: t.place,
+             prep: t.prep, due: t.due, steps: t.steps, raw: t.raw, repeat: t.repeat || null, created: Date.now()};
+  tasks.push(o);
+  if (!quiet) { save(); burst(o); }
+  return o;
+}
+/* 周期文字：↻ 每天 / 每周X / 每月X号 / 每N天 */
+const WEEK_ZH = ['', '一', '二', '三', '四', '五', '六', '日'];
+function repeatText(r){
+  if (!r) return '';
+  if (r.unit === 'day') return r.n === 1 ? '每天' : `每 ${r.n} 天`;
+  if (r.unit === 'week') return (r.n === 1 ? '每周' : `每 ${r.n} 周`) + (r.on ? WEEK_ZH[r.on] : '');
+  if (r.unit === 'month') return (r.n === 1 ? '每月' : `每 ${r.n} 月`) + (r.on ? ` ${r.on} 号` : '');
+  return '周期';
+}
+/* 算下一期的时间点（从 due 平移；过了太久就从现在起算，避免生成一个已经过期的任务） */
+function nextDueOf(t){
+  const r = t.repeat;
+  let due = t.due, guard = 0;
+  const advance = d => {
+    if (r.unit === 'day') return d + r.n * DAY;
+    if (r.unit === 'week') { let x = d + r.n * 7 * DAY; if (r.on) { const w = new Date(x).getDay() || 7; x += ((r.on - w + 7) % 7) * DAY; } return x; }
+    /* month：取下一期同几号（on 优先），月天数不够就取当月最后一天 */
+    const dt = new Date(d), m = dt.getDate(), day = r.on || m;
+    const nm = new Date(dt.getFullYear(), dt.getMonth() + r.n, 1);
+    const last = new Date(nm.getFullYear(), nm.getMonth() + 1, 0).getDate();
+    return new Date(nm.getFullYear(), nm.getMonth(), Math.min(day, last), dt.getHours(), dt.getMinutes()).getTime();
+  };
+  const now = Date.now();
+  while (due < now && guard++ < 400) due = advance(due);       // 已经过期很多期：跳到未来最近的一期
+  if (guard >= 400) return advance(now);
+  return due;
+}
+const save = () => { store.set(taskKey(), tasks); if (NATIVE) scheduleNative(); if (isCloud()) schedulePush(); };
+const pct = t => t.steps.filter(s => s.done).length / t.steps.length;
+const isDone = t => t.steps.every(s => s.done);
+const nextStep = t => t.steps.find(s => !s.done);
+const live = () => tasks.filter(t => !isDone(t));
+function allSteps(){
+  const out = [];
+  live().forEach(t => t.steps.forEach((s, i) => { if (!s.done) out.push({t, s, i}); }));
+  return out.sort((a, b) => a.s.due - b.s.due);
+}
+/* 关联：同一个人、同一个地点、同一天跨领域 —— 把看似无关的事串起来 */
+function insights(){
+  const L = live(), out = [];
+  const by = (key, label, kind) => {
+    const m = new Map();
+    L.forEach(t => [].concat(key(t)).forEach(v => { if (!v) return; if (!m.has(v)) m.set(v, []); m.get(v).push(t); }));
+    m.forEach((ts, v) => { if (ts.length > 1) out.push({kind, label: label(v, ts), key: v, ts}); });
+  };
+  // 随口说的事很容易记两遍：标题字面相似（二元组重合）就提示
+  const bi = s => { const o = new Set(); s = s.replace(/[\s，。、·]/g, ''); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); return o; };
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = bi(L[i].title + L[i].place), b = bi(L[j].title + L[j].place); let n = 0; a.forEach(x => b.has(x) && n++);
+    if (L[i].domain === L[j].domain && n / Math.min(a.size, b.size) > .45) out.push({kind: '重复', label: '这两条很像，可能记重了 → 合并或删一条', ts: [L[i], L[j]]});
+  }
+  by(t => t.people, (v, ts) => `${v} 同时牵涉 ${ts.length} 件事 → 一次沟通全部说完`, '同人');
+  by(t => t.place, (v, ts) => `都在「${v}」→ 顺路合并，跑一趟`, '同地');
+  by(t => new Date(nextStep(t).due).toDateString(), (v, ts) => `${fmtDay(nextStep(ts[0]).due)} 有 ${ts.length} 个节点，跨 ${uniq(ts.map(t => t.domain)).length} 条线 → 注意排时间`, '同日');
+  return out.filter(x => x.kind !== '同日' || uniq(x.ts.map(t => t.domain)).length > 1);
+}
+
+/* ================= 4. 星环（Canvas 2D，手机上比 WebGL 省电） ================= */
+const cv = $('#ring'), g = cv.getContext('2d');
+let W = 0, DPR = 1, R = 0, layers = [], coreLayer = null, rot = 0, nodes = [], pulses = [], insCache = [];
+const NSEG = 72;                                                   // 72 格 × 20 分钟 = 24 小时
+const secA = i => -Math.PI / 2 + TAU / 8 + i * TAU / 4;            // 四个星团放在四个斜角
+function resize(){
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(2, devicePixelRatio || 1); W = r.width;
+  cv.width = cv.height = Math.round(W * DPR);
+  R = W / 2 * .94;
+  layers = DOM.map((d, i) => neuralLayer(d.col, secA(i), 101 + i * 7));
+  coreLayer = neuralLayer('#dfe9ff', 0, 7, true);
+}
+/* 预先把一团神经丝画到离屏画布，每帧只贴图，不重算 */
+function neuralLayer(col, a, seed, core){
+  const S = Math.ceil(R * 2 * DPR), c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), rnd = mulberry32(seed);
+  const gs = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
+  x.scale(DPR, DPR); x.translate(R, R); x.globalCompositeOperation = 'lighter';
+  const cr = core ? 0 : R * .4, ox = Math.cos(a) * cr, oy = Math.sin(a) * cr, spread = core ? R * .07 : R * .1;
+  const br = core ? 40 : 70, len = core ? 16 : 24, st = R * (core ? .009 : .0105);
+  for (let b = 0; b < br; b++) {
+    let px = ox + gs() * spread, py = oy + gs() * spread, ang = rnd() * TAU;
+    x.beginPath(); x.moveTo(px, py);
+    for (let s = 0; s < len; s++) {
+      ang += (rnd() - .5) * 1.3;
+      const dx = ox - px, dy = oy - py, dist = Math.hypot(dx, dy) || 1;
+      if (dist > spread * 2.2) ang = ang * .7 + Math.atan2(dy, dx) * .3;          // 往团心收，别散太开
+      px += Math.cos(ang) * st; py += Math.sin(ang) * st; x.lineTo(px, py);
+      if (rnd() < .12) { x.fillStyle = rgba(col, .7); x.fillRect(px - .6, py - .6, 1.2, 1.2); }
+    }
+    x.strokeStyle = rgba(col, core ? .22 : .17); x.lineWidth = .7; x.stroke();
+  }
+  const gr = x.createRadialGradient(ox, oy, 0, ox, oy, spread * 2.4);
+  gr.addColorStop(0, rgba(col, core ? .55 : .28)); gr.addColorStop(1, rgba(col, 0));
+  x.fillStyle = gr; x.beginPath(); x.arc(ox, oy, spread * 2.4, 0, TAU); x.fill();
+  return c;
+}
+/* 未来 24 小时卷成一圈：角度 = 时刻，指针后面那段代表「明天同一时刻」 */
+const angOfTime = ts => { const d = new Date(ts); return -Math.PI / 2 + ((d.getHours() * 60 + d.getMinutes()) / 1440) * TAU; };
+const in24 = ts => ts >= Date.now() - 20 * MIN && ts < Date.now() + DAY;
+function nodePos(t){
+  const i = DI[t.domain], h = hash(t.id), a = secA(i) + ((h % 1000) / 1000 - .5) * .9, rr = R * (.3 + ((h >> 10) % 1000) / 1000 * .2);
+  const ca = a + rot;
+  return {x: Math.cos(ca) * rr, y: Math.sin(ca) * rr};
+}
+let use3D = false, burst3D = [];
+function burst(t){ pulses.push({kind: 'birth', t, u: 0, col: DOM[DI[t.domain]].col}); burst3D.push(t.id); }
+
+let last = performance.now(), fpsLow = 0;
+function frame(now){
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!use3D && !document.hidden && W) draw(dt, now / 1000);
+  requestAnimationFrame(frame);
+}
+function draw(dt, T){
+  if (!reduce) rot += dt * TAU / 240;                              // 内圈四分钟一圈；外环是时间，不转
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, W);
+  g.save(); g.translate(W / 2, W / 2);
+  const nowTs = Date.now(), L = live(), counts = DOM.map(d => L.filter(t => t.domain === d.k).length);
+
+  // 神经团
+  g.globalCompositeOperation = 'lighter';
+  layers.forEach((c, i) => {
+    const on = filter == null || filter === i;
+    g.globalAlpha = on ? clamp(.35 + counts[i] * .16, .35, 1) * (.85 + .15 * Math.sin(T * 1.3 + i)) : .08;
+    g.save(); g.rotate(rot); g.drawImage(c, -R, -R, R * 2, R * 2); g.restore();
+  });
+  g.globalAlpha = .9 + .1 * Math.sin(T * 2);
+  g.save(); g.rotate(-rot * .5); g.drawImage(coreLayer, -R, -R, R * 2, R * 2); g.restore();
+  g.globalAlpha = 1;
+
+  // 内装饰环
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = 'rgba(170,205,255,.18)'; g.lineWidth = 1;
+  g.setLineDash([2, 6]); g.save(); g.rotate(-rot * 2);
+  g.beginPath(); g.arc(0, 0, R * .7, 0, TAU); g.stroke(); g.restore(); g.setLineDash([]);
+  g.beginPath(); g.arc(0, 0, R * .745, 0, TAU); g.strokeStyle = 'rgba(170,205,255,.28)'; g.stroke();
+
+  // 时间环：每格 20 分钟，分三条能量带
+  const segN = new Array(NSEG).fill(null).map(() => []);
+  allSteps().forEach(o => { if (in24(o.s.due)) { const a = (angOfTime(o.s.due) + Math.PI / 2 + TAU) % TAU; segN[Math.floor(a / TAU * NSEG) % NSEG].push(o); } });
+  const curA = angOfTime(nowTs), curSeg = Math.floor(((curA + Math.PI / 2 + TAU) % TAU) / TAU * NSEG);
+  const r0 = R * .77, bw = R * .034, gap = R * .006;
+  for (let k = 0; k < NSEG; k++) {
+    const a0 = -Math.PI / 2 + k / NSEG * TAU + .006, a1 = -Math.PI / 2 + (k + 1) / NSEG * TAU - .006;
+    const behind = (k - curSeg + NSEG) % NSEG;                     // 0 = 现在，越大越远
+    const items = segN[k];
+    for (let b = 0; b < 3; b++) {
+      const ri = r0 + b * (bw + gap);
+      let col = `rgba(170,205,255,${.07 + .05 * Math.sin(T * .8 + k * .3 + b)})`;
+      if (items.length > b) {
+        const o = items[b], late = o.s.due < nowTs;
+        col = late ? rgba('#ff4d5e', .9) : rgba(DOM[DI[o.t.domain]].col, filter == null || filter === DI[o.t.domain] ? .92 : .2);
+      } else if (k === curSeg) col = `rgba(255,255,255,${.5 + .4 * Math.sin(T * 6)})`;
+      else if (behind < 3 && b === 0) col = 'rgba(69,230,245,.35)';
+      g.beginPath(); g.arc(0, 0, ri + bw, a0, a1); g.arc(0, 0, ri, a1, a0, true); g.closePath();
+      g.fillStyle = col; g.fill();
+    }
+  }
+  // 刻度 + 时刻标签
+  const rt = r0 + 3 * (bw + gap) + R * .015;
+  g.font = `${Math.max(9, R * .042)}px "JetBrains Mono",monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let hr = 0; hr < 24; hr++) {
+    const a = -Math.PI / 2 + hr / 24 * TAU, major = hr % 3 === 0;
+    g.strokeStyle = major ? 'rgba(220,236,255,.55)' : 'rgba(170,205,255,.25)';
+    g.beginPath(); g.moveTo(Math.cos(a) * rt, Math.sin(a) * rt); g.lineTo(Math.cos(a) * (rt + (major ? R * .035 : R * .018)), Math.sin(a) * (rt + (major ? R * .035 : R * .018))); g.stroke();
+    if (major) { g.fillStyle = 'rgba(200,215,240,.7)'; g.fillText(pad(hr), Math.cos(a) * (rt + R * .075), Math.sin(a) * (rt + R * .075)); }
+  }
+  // 外圈慢转虚线
+  g.save(); g.rotate(rot * 1.5); g.setLineDash([R * .12, R * .05, 2, R * .05]);
+  g.strokeStyle = 'rgba(170,205,255,.2)'; g.beginPath(); g.arc(0, 0, R * .99, 0, TAU); g.stroke(); g.restore(); g.setLineDash([]);
+  // 现在指针
+  g.strokeStyle = '#45e6f5'; g.lineWidth = 2; g.shadowColor = '#45e6f5'; g.shadowBlur = 10;
+  g.beginPath(); g.moveTo(Math.cos(curA) * R * .72, Math.sin(curA) * R * .72); g.lineTo(Math.cos(curA) * R * .97, Math.sin(curA) * R * .97); g.stroke();
+  g.shadowBlur = 0; g.lineWidth = 1;
+  // 扫掠余辉
+  const sw = g.createConicGradient ? g.createConicGradient(curA - .5, 0, 0) : null;
+  if (sw) { sw.addColorStop(0, 'rgba(69,230,245,0)'); sw.addColorStop(.08, 'rgba(69,230,245,.12)'); sw.addColorStop(.0801, 'rgba(69,230,245,0)');
+    g.fillStyle = sw; g.beginPath(); g.arc(0, 0, R * .76, 0, TAU); g.arc(0, 0, R * .2, 0, TAU, true); g.fill('evenodd'); }
+
+  // 任务星点 + 牵向时间环的丝线
+  nodes = [];
+  const sel = tasks.find(t => t.id === selId);
+  const links = insCache.filter(x => x.kind === '同人' || x.kind === '同地');
+  g.globalCompositeOperation = 'lighter';
+  links.forEach(x => { for (let i = 1; i < x.ts.length; i++) {
+    const p = nodePos(x.ts[i - 1]), q = nodePos(x.ts[i]);
+    g.strokeStyle = `rgba(255,255,255,${.18 + .12 * Math.sin(T * 2)})`; g.setLineDash([3, 4]);
+    g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo((p.x + q.x) * .2, (p.y + q.y) * .2, q.x, q.y); g.stroke(); g.setLineDash([]);
+  }});
+  L.forEach(t => {
+    const p = nodePos(t), i = DI[t.domain], col = DOM[i].col, ns = nextStep(t), late = ns.due < nowTs;
+    const on = filter == null || filter === i, isSel = t.id === selId;
+    nodes.push({t, x: p.x + W / 2, y: p.y + W / 2});
+    if (!on && !isSel) return;
+    // 丝线：星点 → 下一步所在的时间格
+    t.steps.forEach((s, si) => {
+      if (s.done || !in24(s.due)) return;
+      if (!isSel && s !== ns) return;
+      const a = angOfTime(s.due), ex = Math.cos(a) * r0, ey = Math.sin(a) * r0;
+      const cxp = (p.x + ex) * .5 * .6, cyp = (p.y + ey) * .5 * .6;
+      g.strokeStyle = rgba(late ? '#ff4d5e' : col, isSel ? .75 : .28); g.lineWidth = isSel ? 1.5 : .8;
+      g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo(cxp, cyp, ex, ey); g.stroke();
+      const u = (T * .35 + (hash(t.id + si) % 100) / 100) % 1, v = 1 - u;      // 流光粒子
+      const qx = v * v * p.x + 2 * v * u * cxp + u * u * ex, qy = v * v * p.y + 2 * v * u * cyp + u * u * ey;
+      g.fillStyle = rgba(col, .95); g.beginPath(); g.arc(qx, qy, isSel ? 2.4 : 1.6, 0, TAU); g.fill();
+    });
+    // 星点本体：大小看紧急程度，外圈弧看进度
+    const urg = clamp(1 - (ns.due - nowTs) / (2 * DAY), 0, 1), rr = 3 + urg * 3 + (isSel ? 2 : 0);
+    const gl = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr * 4);
+    gl.addColorStop(0, rgba(late ? '#ff4d5e' : col, late ? .5 + .4 * Math.sin(T * 8) : .55)); gl.addColorStop(1, rgba(col, 0));
+    g.fillStyle = gl; g.beginPath(); g.arc(p.x, p.y, rr * 4, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, rr * .55, 0, TAU); g.fill();
+    g.strokeStyle = rgba(col, .9); g.lineWidth = 1.5;
+    g.beginPath(); g.arc(p.x, p.y, rr + 3, -Math.PI / 2, -Math.PI / 2 + pct(t) * TAU); g.stroke(); g.lineWidth = 1;
+    if (isSel) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.setLineDash([2, 3]); g.beginPath(); g.arc(p.x, p.y, rr + 8 + Math.sin(T * 4) * 2, 0, TAU); g.stroke(); g.setLineDash([]); }
+  });
+  // 新任务诞生：从中心射向星团
+  for (let k = pulses.length - 1; k >= 0; k--) {
+    const pu = pulses[k]; pu.u += dt / 1.4;
+    const p = nodePos(pu.t), u = Math.min(1, pu.u), e = 1 - Math.pow(1 - u, 3);
+    g.strokeStyle = rgba(pu.col, 1 - u * .6); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(p.x * e, p.y * e); g.stroke(); g.lineWidth = 1;
+    g.strokeStyle = rgba(pu.col, Math.max(0, 1 - pu.u)); g.beginPath(); g.arc(p.x, p.y, 6 + pu.u * 40, 0, TAU); g.stroke();
+    if (pu.u > 1.4) pulses.splice(k, 1);
+  }
+  g.globalCompositeOperation = 'source-over';
+
+  // 星团标签：跟着转，但字保持正立
+  g.font = `500 ${Math.max(11, R * .05)}px "Noto Sans SC",sans-serif`;
+  DOM.forEach((d, i) => {
+    const a = secA(i) + rot, rr = R * .6, x = Math.cos(a) * rr, y = Math.sin(a) * rr, on = filter == null || filter === i;
+    g.fillStyle = rgba(d.col, on ? .95 : .3); g.fillText(`${d.zh} ${counts[i]}`, x, y - 6);
+    g.font = `${Math.max(8, R * .032)}px "JetBrains Mono",monospace`; g.fillStyle = `rgba(200,215,240,${on ? .5 : .15})`; g.fillText(d.k, x, y + 8);
+    g.font = `500 ${Math.max(11, R * .05)}px "Noto Sans SC",sans-serif`;
+  });
+  // 核心
+  const todayN = allSteps().filter(o => o.s.due < new Date().setHours(24, 0, 0, 0)).length;    // 和「今日节点」同口径：含逾期
+  g.fillStyle = '#04060b'; g.globalAlpha = .55; g.beginPath(); g.arc(0, 0, R * .12, 0, TAU); g.fill(); g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(220,236,255,.6)'; g.beginPath(); g.arc(0, 0, R * .12, 0, TAU); g.stroke();
+  g.fillStyle = '#fff'; g.font = `600 ${R * .1}px "JetBrains Mono",monospace`; g.fillText(todayN, 0, -R * .012);
+  g.font = `${Math.max(8, R * .032)}px "JetBrains Mono",monospace`; g.fillStyle = 'rgba(200,215,240,.65)'; g.fillText('TODAY', 0, R * .065);
+  g.restore();
+}
+cv.addEventListener('click', e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 26;
+  nodes.forEach(n => { const d = Math.hypot(n.x - x, n.y - y); if (d < bd && (filter == null || filter === DI[n.t.domain])) { bd = d; best = n; } });
+  if (best) { selId = best.t.id; openDetail(best.t.id); return; }
+  const dx = x - W / 2, dy = y - W / 2, dist = Math.hypot(dx, dy);
+  if (dist < R * .12) { filter = null; selId = null; }
+  else if (dist < R * .72) {
+    const a = Math.atan2(dy, dx) - rot;
+    let bi = 0, bv = 9; DOM.forEach((d, i) => { const v = Math.abs(Math.atan2(Math.sin(a - secA(i)), Math.cos(a - secA(i)))); if (v < bv) { bv = v; bi = i; } });
+    filter = filter === bi ? null : bi;
+  }
+  renderAll();
+});
+
+/* 背景星尘 */
+function stars(){
+  const c = $('#stars'), x = c.getContext('2d'), w = c.width = innerWidth, h = c.height = innerHeight, rnd = mulberry32(3);
+  for (let i = 0; i < 140; i++) { x.fillStyle = `rgba(200,220,255,${rnd() * .5})`; x.fillRect(rnd() * w, rnd() * h, rnd() < .1 ? 1.5 : 1, rnd() < .1 ? 1.5 : 1); }
+  x.strokeStyle = 'rgba(170,205,255,.06)';
+  for (let i = 0; i < 18; i++) { const px = rnd() * w, py = rnd() * h, l = 20 + rnd() * 60; x.beginPath(); x.moveTo(px, py); x.lineTo(px - l * .3, py + l); x.stroke(); }
+}
+
+/* ================= 5. 列表与卡片 ================= */
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#46d39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+function renderAll(){
+  const nowTs = Date.now(), steps = allSteps(), L = live();
+  const today = steps.filter(o => o.s.due < new Date().setHours(24, 0, 0, 0));
+  const late = steps.filter(o => o.s.due < nowTs);
+  $('#sToday').innerHTML = `${today.length}<em>个</em>`;
+  $('#sLive').innerHTML = `${L.length}<em>件</em>`;
+  $('#sLate').innerHTML = `${late.length}<em>项</em>`;
+  $('#sLateBox').classList.toggle('warn', late.length > 0);
+  $('#bdg').textContent = today.length;
+  const fp = $('#fpill');
+  fp.classList.toggle('on', filter != null);
+  if (filter != null) { fp.textContent = `仅看 ${DOM[filter].zh} · 点中心恢复`; fp.style.borderColor = DOM[filter].col; }
+  renderNext(); renderTl(); renderAllTasks(); renderIns();
+  if (NATIVE) syncBubble();
+  if (use3D) { Ring3D.update(ringData()); burst3D.splice(0).forEach(id => Ring3D.burst(id)); }
+}
+/* 喂给 3D 星环的数据：任务星点、72 格时间桶、关联、文字带 */
+function ringData(){
+  const nowTs = Date.now(), SEGMS = 20 * MIN;
+  const segOf = ts => ts < nowTs ? 0 : Math.floor((ts - nowTs) / SEGMS);
+  const buckets = Array.from({length: 72}, () => []);
+  const steps = allSteps();
+  steps.forEach(o => { const s = segOf(o.s.due); if (s < 72) buckets[s].push(o.s.due < nowTs ? 'late' : DI[o.t.domain]); });
+  const L = live(), tid = new Map(L.map(t => [t.id, t]));
+  return {
+    tasks: L.map(t => { const ns = nextStep(t), late = ns.due < nowTs;
+      return {id: t.id, domain: DI[t.domain], late, urg: clamp(1 - (ns.due - nowTs) / (2 * DAY), 0, 1),
+        nextSeg: segOf(ns.due) < 72 ? segOf(ns.due) : -1, segs: t.steps.filter(s => !s.done && segOf(s.due) < 72).map(s => segOf(s.due))}; }),
+    buckets,
+    links: insCache.filter(x => x.kind === '同人' || x.kind === '同地').flatMap(x => x.ts.slice(1).map((t, i) => [DI[x.ts[i].domain], DI[t.domain], x.ts[i].id, t.id])).filter(l => tid.has(l[2]) && tid.has(l[3])),
+    filter, selId,
+    upcoming: steps.slice(0, 14).map(o => `${fmtShort(o.s.due)} ${DOM[DI[o.t.domain]].k} ${o.s.t}`),
+    counts: DOM.map(d => L.filter(t => t.domain === d.k).length),
+    done: DOM.map(d => tasks.filter(t => t.domain === d.k && isDone(t)).length),
+    today: steps.filter(o => o.s.due < new Date().setHours(24, 0, 0, 0)).length
+  };
+}
+function renderNext(){
+  const o = allSteps().find(o => filter == null || DI[o.t.domain] === filter);
+  const el = $('#next');
+  if (!o) { el.innerHTML = '<div class="lbl"><span>一切就绪</span></div><h3>暂无待办，点右下角星环记一件事</h3>'; el.style.removeProperty('--c'); return; }
+  const col = DOM[DI[o.t.domain]].col;
+  el.style.setProperty('--c', col);
+  el.innerHTML = `<div class="lbl"><span>截止 ${fmtWhen(o.s.due)}</span><span>${o.t.place ? esc(o.t.place) : ""}</span></div>
+    <h3><span class="dtag" style="--c:${col}">${DOM[DI[o.t.domain]].zh}</span>${esc(o.s.t)}</h3>
+    <p>所属任务：${esc(o.t.title)}${o.s.sub ? ' › ' + esc(o.s.sub) : ''}${o.t.place ? ' · ' + esc(o.t.place) : ''}</p>
+    <div class="cd" id="cd" data-due="${o.s.due}">--</div>
+    <div class="acts"><button class="btn pri" data-done="${o.t.id}:${o.i}">完成这一步</button><button class="btn" data-open="${o.t.id}">查看工作流</button><button class="btn" id="tryRemind">试提醒</button></div>`;
+  tickCd();
+}
+function tickCd(){
+  const el = $('#cd'); if (!el) return;
+  const left = +el.dataset.due - Date.now();
+  el.innerHTML = `${fmtLeft(left).replace(/[^\d:\s]+/g, m => `<em>${m}</em>`)}<small>${left < 0 ? '请尽快处理' : '后到点'}</small>`;   // 汉字用黑体，数字用等宽
+  el.style.color = left < 0 ? 'var(--red)' : '';
+}
+function renderTl(){
+  const end = Date.now() + DAY, nowTs = Date.now();
+  const items = allSteps().filter(o => o.s.due < end && (filter == null || DI[o.t.domain] === filter));
+  $('#nTl').textContent = items.length;
+  $('#pTl').innerHTML = items.length ? `<div class="tl">${items.map(o => {
+    const d = new Date(o.s.due), col = DOM[DI[o.t.domain]].col, late = o.s.due < nowTs;
+    return `<div class="ti${late ? ' late' : ''}" style="--c:${late ? 'var(--red)' : col}">
+      <div class="tm">${pad(d.getHours())}:${pad(d.getMinutes())}<small>${late ? '逾期' : `${d.getMonth() + 1}/${d.getDate()}`}</small></div><i class="dot"></i>
+      <div class="bd" data-open="${o.t.id}"><b>${esc(o.s.t)}</b><span><i class="dtag" style="--c:${col};font-style:normal">${DOM[DI[o.t.domain]].zh}</i>${o.t.title === o.s.t ? '' : esc(o.t.title)}${o.s.sub ? ' › ' + esc(o.s.sub) : ''}</span></div>
+      <button class="chk" data-done="${o.t.id}:${o.i}" aria-label="完成">${CHECK}</button></div>`; }).join('')}</div>` : '<div class="empty">未来 24 小时没有节点，好好喘口气</div>';
+}
+let allFilter = 'live';
+const expanded = new Set();                               // 列表里展开了子任务的主任务
+function renderAllTasks(){
+  const hist = allFilter === 'done';
+  let L = tasks.filter(t => (hist ? isDone(t) : !isDone(t)) && (filter == null || DI[t.domain] === filter));
+  if (hist) L.sort((a, b) => (b.doneAt || b.due) - (a.doneAt || a.due));          // 历史任务：最近完成的在前
+  else L.sort((a, b) => (nextStep(a) || a.steps[0]).due - (nextStep(b) || b.steps[0]).due);
+  const nHist = tasks.filter(isDone).length;
+  $('#nAll').textContent = live().length;
+  $('#pAll').innerHTML = `<div class="fchips"><button class="fchip${allFilter === 'live' ? ' on' : ''}" data-af="live">进行中</button><button class="fchip${allFilter === 'done' ? ' on' : ''}" data-af="done">历史任务${nHist ? ' ' + nHist : ''}</button>
+    ${DOM.map((d, i) => `<button class="fchip${filter === i ? ' on' : ''}" style="--c:${d.col}" data-df="${i}">${d.zh}</button>`).join('')}</div>` +
+    (L.length ? L.map(t => { const col = DOM[DI[t.domain]].col, ns = nextStep(t), hasSub = !!subsOf(t)[0], ex = hasSub && expanded.has(t.id);
+      return `<div class="card${hasSub ? ' has-sub' : ''}${ex ? ' ex' : ''}" style="--c:${col}" ${hasSub ? 'data-exp' : 'data-open'}="${t.id}"><h4>${esc(t.title)}</h4><span class="pct">${Math.round(pct(t) * 100)}%</span>
+      <div class="meta">${DOM[DI[t.domain]].zh}${t.repeat ? ` · <b style="color:var(--cyan)">↻ ${repeatText(t.repeat)}</b>` : ''}${subsOf(t)[0] ? ` · ${subsOf(t).length} 个子任务` : ''}${t.people.length ? ' · ' + esc(t.people.join('、')) : ''}${t.place ? ' · ' + esc(t.place) : ''}</div>
+      <div class="meta">${ns ? `下一步：${esc(ns.t)} · ${fmtWhen(ns.due)}` : `完成于 ${fmtWhen(t.doneAt || t.due)}`}</div>
+      <div class="steps-mini">${t.steps.map(s => `<i class="${s.done ? 'd' : ''}"></i>`).join('')}</div>
+      ${hasSub ? `<div class="subtog">${ex ? '收起' : '展开'} ${subsOf(t).length} 个子任务</div>` : ''}
+      ${ex ? `<div class="sublist">${subInfo(t).map(u => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-open="${t.id}" data-sub="${esc(u.name)}"><b>${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}<div class="subrow more" data-open="${t.id}">查看完整工作流 ›</div></div>` : ''}</div>`; }).join('') : `<div class="empty">${hist ? '还没有完成的任务' : '这里还没有任务'}</div>`);
+}
+function renderIns(){
+  const X = insCache = insights();
+  $('#nIns').textContent = X.length;
+  $('#pIns').innerHTML = X.length ? X.map(x => `<div class="ins"><div class="k"${x.kind === '重复' ? ' style="color:var(--amber)"' : ''}>${({'重复': 'DUPLICATE · 疑似重复', '同人': 'SAME PERSON · 同一个人', '同地': 'SAME PLACE · 同一地点'})[x.kind] || 'SAME DAY · 同日跨线'}</div>
+    <h4>${esc(x.label)}</h4><div class="pair">${x.ts.map(t => `<b data-open="${t.id}" style="border-color:${DOM[DI[t.domain]].col}">${DOM[DI[t.domain]].zh} · ${esc(t.title)}</b>`).join('')}</div></div>`).join('')
+    : '<div class="empty">暂时没发现关联。事情越多，这里越有用</div>';
+}
+
+/* ================= 6. 详情：任务工作流 ================= */
+function openDetail(id, sub){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  selId = id; if (use3D) Ring3D.update(ringData());
+  const col = DOM[DI[t.domain]].col, p = pct(t), nowTs = Date.now(), cur = t.steps.findIndex(s => !s.done);
+  const C = 2 * Math.PI * 22;
+  $('#detBody').innerHTML = `<div class="dhead" style="--c:${col}">
+    <div style="flex:1"><span class="dtag" style="--c:${col}">${DOM[DI[t.domain]].zh}</span><h2 style="margin-top:6px">${esc(t.title)}</h2></div>
+    <svg class="ring-pct" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/>
+      <circle cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 27 27)" style="filter:drop-shadow(0 0 4px ${col})"/>
+      <text x="27" y="31" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-size="12">${Math.round(p * 100)}%</text></svg></div>
+    <dl class="segs" style="--c:${col}">
+      <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.repeat ? `<b style="color:var(--cyan)"> ↻ ${repeatText(t.repeat)} · 完成自动生成下一期</b>` : ''}</dd>
+      <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
+      <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
+      <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
+      ${isDone(t) ? '' : `<dt style="color:${SEG.place.col}">到这附近</dt><dd id="geoRow">${t.geo ? `<span>📍 已设 · ${esc(t.geo.src || '')} · 进半径 ${(t.geo.radius || 300) / 1000 || 0.3} 公里提醒</span> <button class="btn" data-geoclear="${t.id}" style="color:var(--dim)">取消</button>` : `<button class="btn" data-geo="${t.id}" style="color:var(--cyan)">📍 到这附近提醒我</button>`}</dd>`}</dl>
+    ${subsOf(t)[0] ? `<div class="subov" style="--c:${col}"><div class="fl">SUBTASKS · ${subsOf(t).length} 个子任务</div>${subInfo(t).map((u, k) => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-jump="${k}"><b>${k + 1}. ${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}</div>` : ''}
+    <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
+      <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
+      <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
+    <div class="dacts"><button class="btn" data-resplit="${t.id}">AI 重新拆解</button><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
+    <div class="dacts" style="margin-top:0"><button class="btn" data-addinfo="${t.id}" style="color:var(--cyan)">＋ 补充情况</button></div>
+    <div id="supWrap"></div>
+    <div class="quote">原话：${esc(t.raw || '')}</div>`;
+  openSheet('#sDet');
+}
+
+/* ================= 7. 抽屉 / 交互 ================= */
+let openSheetId = null;
+function openSheet(id){ closeSheet(); openSheetId = id; $(id).classList.add('on'); $('#mask').classList.add('on'); }
+function closeSheet(){
+  if (openSheetId) $(openSheetId).classList.remove('on'); openSheetId = null; $('#mask').classList.remove('on');
+  if (recog && recOn) recog.stop();
+  if (nRec) { if (P.LongSpeech) P.LongSpeech.stop().catch(() => {}); if (P.SpeechRecognition) P.SpeechRecognition.stop().catch(() => {}); }
+}
+$('#mask').onclick = () => { closeSheet(); selId = null; if (use3D) Ring3D.update(ringData()); };
+
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-done]');
+  if (d) { e.stopPropagation(); const [id, i] = d.dataset.done.split(':'); toggleStep(id, +i); if (d.dataset.keep) openDetail(id); return; }
+  const o = e.target.closest('[data-open]'); if (o) { openDetail(o.dataset.open, o.dataset.sub); return; }
+  const ex = e.target.closest('[data-exp]'); if (ex) { const id = ex.dataset.exp; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderAllTasks(); return; }
+  const sh = e.target.closest('[data-subt]'); if (sh) { sh.parentElement.classList.toggle('open'); return; }
+  const tb = e.target.closest('.tab'); if (tb) { $$('.tab').forEach(x => x.classList.toggle('on', x === tb)); $$('.panel').forEach(p => p.classList.toggle('on', p.id === tb.dataset.p)); return; }
+  const af = e.target.closest('[data-af]'); if (af) { allFilter = af.dataset.af; renderAllTasks(); return; }
+  const df = e.target.closest('[data-df]'); if (df) { filter = filter === +df.dataset.df ? null : +df.dataset.df; renderAll(); return; }
+  const jp = e.target.closest('[data-jump]'); if (jp) { const g = $('#detBody .subg')[+jp.dataset.jump]; if (g) { g.classList.add('open'); g.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
+  const rs = e.target.closest('[data-resplit]'); if (rs) { resplit(rs.dataset.resplit); return; }
+  const ai = e.target.closest('[data-addinfo]'); if (ai) { renderSup(ai.dataset.addinfo); return; }
+  const gg = e.target.closest('[data-geo]'); if (gg) { addGeoReminder(gg.dataset.geo); return; }
+  const gn = e.target.closest('[data-geoclear]'); if (gn) { clearGeoReminder(gn.dataset.geoclear); return; }
+  const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
+  const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: id}).catch(() => {}); markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
+  if (e.target.id === 'tryRemind') { const o = allSteps()[0]; if (o) setTimeout(() => remind(o.t, o.s), 3000); flash('3 秒后弹出提醒（正式版走系统推送）'); }
+});
+async function resplit(id, quiet){
+  const t = tasks.find(x => x.id === id); if (!t) return false;
+  if (!quiet) flash('AI 正在重新拆解…');
+  const res = await parseInput(t.raw || t.title), n = asOneTask(res.tasks, t.raw || t.title);
+  if (/本地规则/.test(res.via || '') && !quiet) { flash('云端没连上，没有改动（' + res.via.replace(/^本地规则/, '') + '）'); return false; }
+  const doneTxt = new Set(t.steps.filter(s => s.done).map(s => s.t));
+  Object.assign(t, {title: n.title, domain: n.domain, people: n.people, place: n.place, prep: n.prep, due: n.due,
+    steps: n.steps.map(s => ({...s, done: doneTxt.has(s.t)}))});
+  delete t.doneAt;
+  save();
+  if (!quiet) { renderAll(); openDetail(t.id); const k = subsOf(t)[0] ? subsOf(t).length : 0; flash(k ? `已拆成 ${k} 个子任务` : 'AI 判断这是简单任务，按步骤处理即可'); }
+  return true;
+}
+/* ================= 补充情况：任务有变化，说给 AI，按新情况调整 ================= */
+function renderSup(id){
+  const t = tasks.find(x => x.id === id), w = $('#supWrap'); if (!t || !w) return;
+  w.innerHTML = `<div class="field" style="margin-top:8px"><label>情况有什么变化？</label>
+    <textarea id="supText" rows="2" placeholder="例：治郜说他周五下午才有空，地点改到东门车棚，需要带充电桩的报价"></textarea>
+    <div class="qrow" style="margin-top:8px"><button class="btn" id="supMic">🎙</button><button class="btn" id="supCancel">取消</button><button class="btn pri" id="supGo">AI 按新情况调整</button></div>
+    <small id="supHint" style="display:block;margin-top:6px"></small></div>`;
+  $('#supCancel').onclick = () => { w.innerHTML = ''; };
+  $('#supMic').onclick = () => startRec($('#supText'), $('#supMic'), s => $('#supHint').textContent = s);
+  $('#supGo').onclick = () => adjust(t.id, $('#supText').value.trim());
+  setTimeout(() => $('#supText').focus(), 200);
+}
+async function adjust(id, sup){
+  const t = tasks.find(x => x.id === id); if (!t || !sup) return;
+  const text = `【原任务】${t.raw || t.title}；当前截止：${fmtWhen(t.due)}；已完成的步骤：${t.steps.filter(s => s.done).map(s => s.t).join('、') || '无'}。\n【情况更新】${sup}`;
+  $('#supHint').textContent = 'AI 正在按新情况调整任务…';
+  const res = await parseInput(text, null, true);
+  if (/本地规则/.test(res.via || '')) { $('#supHint').textContent = '云端没连上，调整失败，稍后再试'; return; }
+  const n = asOneTask(res.tasks, text);
+  /* 已完成的步骤：文字对上的保留完成态；AI 标记「已完成：」开头的也视为完成 */
+  const doneTxt = new Set(t.steps.filter(s => s.done).map(s => s.t));
+  const steps = n.steps.map(s => ({...s, done: doneTxt.has(s.t) || /^已完成[:：]/.test(s.t)}));
+  Object.assign(t, {title: n.title, domain: n.domain, people: n.people, place: n.place, prep: n.prep, due: n.due, steps});
+  t.raw = (t.raw ? t.raw + '；' : '') + '情况补充：' + sup;         // 原话行里能看到每次补充
+  if (!steps.some(s => s.done)) delete t.doneAt;
+  save(); renderAll(); openDetail(t.id);
+  const k = subsOf(t)[0] ? subsOf(t).length : 0;
+  flash('已按新情况调整' + (k ? `，现在是 ${k} 个子任务` : '') + '，请核对时间安排');
+}
+function toggleStep(id, i){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  t.steps[i].done = !t.steps[i].done;
+  if (isDone(t)) t.doneAt = t.doneAt || Date.now(); else delete t.doneAt;       // 全部完成 → 归入历史任务
+  save();
+  if (t.steps[i].done && use3D) Ring3D.pulse(t.id);
+  if (t.steps[i].done) pulses.push({kind: 'done', t, u: .6, col: DOM[DI[t.domain]].col});
+  if (isDone(t)) {
+    if (t.geo) { t.geo = null; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: t.id}).catch(() => {}); }   // 完成的任务不再弹附近提醒
+    if (t.repeat && /^(day|week|month)$/.test(t.repeat.unit)) spawnNext(t);      // 周期任务：完成即生成下一期
+    else flash(`「${t.title}」全部完成，已归入历史任务`);
+  }
+  renderAll();
+}
+/* 周期任务生成下一期：日期平移到下一期、步骤重置、新 ID；旧任务留在历史 */
+function spawnNext(t){
+  try {
+    const nd = nextDueOf(t), shift = nd - t.due;
+    const nt = JSON.parse(JSON.stringify({title: t.title, domain: t.domain, people: t.people, place: t.place, prep: t.prep, due: nd, steps: t.steps, raw: t.raw, repeat: t.repeat}));
+    nt.id = 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    nt.created = Date.now();
+    nt.steps = nt.steps.map(s => ({...s, done: false, notified: false, nagged: false,
+      due: s.due + shift, remind: s.remind + shift}));
+    tasks.push(nt);
+    save();
+    flash(`「${t.title}」本期完成 · 已生成下一期：${fmtWhen(nd)}（${repeatText(t.repeat)}）`);
+  } catch(e) { console.warn('生成下一期失败', e); }
+}
+
+/* 录入 */
+const capText = $('#capText');
+$('#fab').onclick = () => { openSheet('#sCap'); setTimeout(() => capText.focus(), 300); };
+capText.oninput = () => $('#capGo').disabled = !capText.value.trim();
+$('#samples').innerHTML = ['工程示例', '业务示例', '物业示例', '一口气多件事'].map((n, i) =>
+  `<button data-s="${i}">${n}</button>`).join('');
+const DEMO = ['后天上午9点到5号楼地下室和监理、刘工一起看隐蔽工程验收，带上验收记录表',
+  '周四下午2点去客户公司谈合同，准备报价单和资质文件，找财务确认开票信息',
+  '明天上午巡检阳光小区消控室和泵房，跟物业经理老陈说一下电梯维保的事',
+  '明天上午10点去3号楼看整改，记得带上整改通知单。另外周五前把华东客户的报价给李总看一下，还有阳光小区2栋漏水回访一下王师傅'];
+$('#samples').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { capText.value = DEMO[+b.dataset.s]; capText.oninput(); } };
+
+/* 语音：浏览器支持就用 Web Speech；正式版在 App 里换原生 / 云端识别 */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, recOn = false, recTarget = capText;
+let nRec = null;                                         // 原生识别会话 {target, base, btn, hint, subs}
+async function startNativeRec(target, btn, hint){
+  const say = hint || flash;
+  const LS = P.LongSpeech;                               // 新通道：连续听写（说久了自动续录）
+  if (LS) {
+    if (nRec) { try { await LS.stop(); } catch(e) {} return; }
+    try {
+      const {available} = await LS.available();
+      if (!available) return say('语音转文字要连云端：先在设置里登录账号（这台手机没有可用的系统语音识别）');
+      nRec = {subs: []};
+      nRec.subs.push(await LS.addListener('partial', d => {
+        if (typeof d.text === 'string') { target.value = d.text; target.dispatchEvent(new Event('input')); }
+      }));
+      nRec.subs.push(await LS.addListener('state', d => { if (d.message) say(d.message); }));
+      nRec.subs.push(await LS.addListener('done', d => {
+        nRec.subs.forEach(s => s.remove && s.remove()); btn.classList.remove('rec'); nRec = null;
+        if (typeof d.text === 'string' && d.text) { target.value = d.text; target.dispatchEvent(new Event('input')); }
+        say(d.error ? d.error + '，可以修改后提交' : '识别完成，可以修改后提交');
+      }));
+      btn.classList.add('rec'); say('正在听… 说完点「停止」，说久了也不会断');
+      if (P.Haptics) P.Haptics.impact({style: 'MEDIUM'}).catch(() => {});
+      await LS.start({base: target.value || ''});
+    } catch(e) { btn.classList.remove('rec'); nRec = null; say('语音识别出错：' + (e.message || e)); }
+    return;
+  }
+  const S = P.SpeechRecognition;
+  if (nRec) { try { await S.stop(); } catch(e) {} return; }
+  try {
+    const {available} = await S.available();
+    if (!available) return say('这台手机没有可用的语音识别服务：装一个「讯飞输入法」或在系统设置里启用语音服务，也可以用输入法自带的语音键');
+    const perm = await S.requestPermissions();
+    if (perm.speechRecognition !== 'granted') return say('没有麦克风权限');
+    const base = target.value ? target.value.replace(/\s*$/, '，') : '';
+    const done = () => { if (!nRec) return; nRec.subs.forEach(s => s.remove && s.remove()); btn.classList.remove('rec'); nRec = null; say('识别结束，可以修改后提交'); };
+    nRec = {subs: []};
+    nRec.subs.push(await S.addListener('partialResults', d => { const m = d.matches && d.matches[0]; if (m != null) { target.value = base + m; target.dispatchEvent(new Event('input')); } }));
+    nRec.subs.push(await S.addListener('listeningState', d => { if (d.status === 'stopped') done(); }));
+    btn.classList.add('rec'); say('正在听… 说完停顿一下自动结束，或再点一次');
+    if (P.Haptics) P.Haptics.impact({style: 'MEDIUM'}).catch(() => {});
+    await S.start({language: 'zh-CN', maxResults: 1, partialResults: true, popup: false});
+  } catch(e) { btn.classList.remove('rec'); nRec = null; say('语音识别出错：' + (e.message || e)); }
+}
+/* iPhone 上没有可靠的网页语音识别：自己录音，按停顿切段（每段 ≤25 秒）交给云端转文字 */
+let webRec = null;
+async function startWebRec(target, btn, hint){
+  const say = hint || flash;
+  if (webRec) { webRec.stop(); return; }
+  if (!isCloud()) return say('语音转文字要连云端：先在设置里登录账号');
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !navigator.mediaDevices) return say('这个浏览器不能录音，可以用输入法自带的语音键');
+  const ctx = new AC();                                  // 必须在点击里同步创建，iOS 才肯出声
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+  catch (e) { ctx.close(); return say('没有麦克风权限：设置 → 星环（或 Safari）→ 麦克风 → 允许'); }
+  await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+  mute.gain.value = 0; src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  const ratio = ctx.sampleRate / 16000, FRAME = 1600;     // 100ms 一帧
+  let acc = [], seg = [], segFrames = 0, spoke = false, silent = 0, idle = 0, total = 0, floor = .01, chain = Promise.resolve(), err = '';
+  let text = target.value.trim(); if (text && !/[。，；！？、]$/.test(text)) text += '，';
+  const show = () => { target.value = text; target.dispatchEvent(new Event('input')); };
+  const wav = frames => {
+    const n = frames.reduce((a, f) => a + f.length, 0), b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+    let o = 44; for (const f of frames) for (const v of f) { b.setInt16(o, Math.max(-1, Math.min(1, v)) * 0x7fff, true); o += 2; }
+    return new Blob([b], {type: 'audio/wav'});
+  };
+  const upload = frames => { const body = wav(frames); chain = chain.then(async () => {
+    try {
+      const r = await fetch(server() + '/api/asr', {method: 'POST', body, headers: {'Content-Type': 'audio/wav', Authorization: 'Bearer ' + auth.token}});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 401 ? '登录过期了，重新登录一下' : (j.error || 'HTTP ' + r.status));
+      if (j.text) { text += j.text; show(); }
+    } catch (e) { err = e.message || String(e); say('有一段没识别出来：' + err); }
+  }); };
+  const frame = f => {
+    let sum = 0; for (const v of f) sum += v * v;
+    const rms = Math.sqrt(sum / f.length), voice = rms > Math.max(.012, floor * 2.5);
+    if (!voice) floor = floor * .95 + rms * .05;
+    seg.push(f); segFrames++; total++;
+    if (voice) { spoke = true; silent = 0; idle = 0; } else { silent++; idle++; }
+    if (total % 10 === 0) say(`正在听 ${Math.floor(total / 600)}:${pad(Math.floor(total / 10) % 60)} · 说完再点一次麦克风`);
+    if (segFrames >= 250 || (spoke && silent >= 9 && segFrames >= 15)) { if (spoke) upload(seg); seg = []; segFrames = 0; spoke = false; silent = 0; }
+    if (idle >= 300) stop();                               // 半分钟没说话：自动收工
+  };
+  proc.onaudioprocess = ev => {
+    const inp = ev.inputBuffer.getChannelData(0);
+    for (let i = 0; i < inp.length / ratio; i++) {        // 简单降采样到 16k
+      const a = Math.floor(i * ratio), z = Math.min(inp.length, Math.floor((i + 1) * ratio)); let v = 0;
+      for (let j = a; j < z; j++) v += inp[j];
+      acc.push(v / Math.max(1, z - a));
+      if (acc.length >= FRAME) { frame(Float32Array.from(acc)); acc = []; }
+    }
+  };
+  const stop = () => {
+    if (!webRec) return; webRec = null;
+    proc.onaudioprocess = null; try { src.disconnect(); proc.disconnect(); } catch (e) {}
+    stream.getTracks().forEach(t => t.stop()); ctx.close();
+    if (spoke) upload(seg);
+    btn.classList.remove('rec'); say('识别中…');
+    chain.then(() => say(err && !text ? err : '识别完成，可以修改后提交'));
+  };
+  webRec = {stop};
+  btn.classList.add('rec'); say('正在听… 说完再点一次麦克风');
+}
+function startRec(target, btn, hint){
+  if (!NATIVE) return startWebRec(target, btn, hint);
+  if (NATIVE && P.SpeechRecognition) return startNativeRec(target, btn, hint);
+  if (!SR) { (hint || flash)('当前浏览器不支持语音识别。打包成 App 后用系统 / 云端识别，这里先填入一条示例'); target.value = DEMO[3]; target.dispatchEvent(new Event('input')); return; }
+  if (recOn) { recog.stop(); return; }
+  recTarget = target; recog = new SR(); recog.lang = 'zh-CN'; recog.interimResults = true; recog.continuous = true;
+  const base = target.value;
+  recog.onresult = ev => { let s = ''; for (let i = 0; i < ev.results.length; i++) s += ev.results[i][0].transcript; recTarget.value = base + s; recTarget.dispatchEvent(new Event('input')); };
+  recog.onend = () => { recOn = false; btn.classList.remove('rec'); if (hint) hint('识别结束，可以修改后提交'); };
+  recog.onerror = ev => { if (hint) hint('语音识别出错：' + ev.error); };
+  recog.start(); recOn = true; btn.classList.add('rec'); if (hint) hint('正在听… 再点一次停止');
+}
+$('#mic').onclick = () => startRec(capText, $('#mic'), s => $('#micHint').textContent = s);
+
+/* 确认后在后台拆解：不弹整页，拆好了用提示条告诉你，点「查看」进详情 */
+async function quickAdd(text){
+  if (!text) return;
+  $('#fab').classList.add('busy');
+  flash('已交给 AI 在后台拆解…');
+  const res = await parseInput(text), t = addTask(asOneTask(res.tasks, text));
+  $('#fab').classList.remove('busy'); renderAll();
+  const n = subsOf(t)[0] ? subsOf(t).length : 0, col = DOM[DI[t.domain]].col, el = $('#toast');
+  el.style.setProperty('--c', col);
+  el.innerHTML = `<div class="ic">✓</div><div style="flex:1;min-width:0"><b>已录入：${esc(t.title)}</b><small>${n ? n + ' 个子任务 · ' : ''}${t.steps.length} 步 · 截止 ${fmtWhen(t.due)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
+  el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 6500);
+}
+$('#capGo').onclick = () => { const v = capText.value.trim(); if (!v) return; closeSheet(); capText.value = ''; capText.oninput(); quickAdd(v); };
+
+/* 解析动画：原话里的信息段逐个点亮 → 拆成任务卡 → 工作流一步步长出来 */
+let pending = null, afterOk = null;
+async function runParse(text, done){
+  if (!text) return;
+  closeSheet(); hideQp();
+  $('#fab').classList.add('busy');
+  const P = $('#parse'); P.classList.add('on');
+  $('#scan').classList.remove('ok'); $('#pzT').textContent = 'PARSING · 拆解中'; $('#pzS').textContent = '识别信息段…';
+  $('#pzActs').style.display = 'none'; $('#pzTasks').innerHTML = '';
+  $('#pzRaw').textContent = text;
+  $('#pzLeg').innerHTML = ['people', 'time', 'place', 'prep'].map(k => `<span style="--c:${SEG[k].col}"><i></i>${SEG[k].zh}</span>`).join('');
+  // 大模型要 5~10 秒：分阶段滚动提示，别让人以为卡住了
+  const STAGES = ['识别关联人员…', '推算时间节点…', '定位地点与准备物…', '判断归属：工程 / 业务 / 物业…', '编排工作流与提醒…', '核对时间线…'];
+  let si = 0; $('#pzRaw').classList.add('scanning');
+  const stageT = setInterval(() => { $('#pzS').textContent = `核心 A · ${STAGES[si++ % STAGES.length]}`; }, 1400);
+  const t0 = Date.now(), res = await parseInput(text, s => $('#pzS').textContent = s);
+  clearInterval(stageT); $('#pzRaw').classList.remove('scanning');
+  await wait(Math.max(0, 500 - (Date.now() - t0)));
+  pending = res; afterOk = done;
+  // 高亮
+  const spans = [];
+  res.tasks.forEach(t => Object.entries(t.spans || {}).forEach(([k, arr]) => (arr || []).forEach(s => { if (s) spans.push({k, s}); })));
+  const marks = [];
+  spans.forEach(({k, s}) => { let from = 0, i; while ((i = text.indexOf(s, from)) >= 0) { if (!marks.some(m => i < m.e && i + s.length > m.b)) { marks.push({b: i, e: i + s.length, k}); break; } from = i + 1; } });
+  marks.sort((a, b) => a.b - b.b);
+  let html = '', p = 0;
+  marks.forEach(m => { html += esc(text.slice(p, m.b)) + `<mark style="--c:${SEG[m.k].col}">${esc(text.slice(m.b, m.e))}</mark>`; p = m.e; });
+  $('#pzRaw').innerHTML = html + esc(text.slice(p));
+  const ms = $$('#pzRaw mark');
+  for (const m of ms) { m.classList.add('on'); await wait(reduce ? 0 : 160); }
+  { const n = subsOf(res.tasks[0])[0] ? subsOf(res.tasks[0]).length : 0; $('#pzS').textContent = n ? `整理成 1 个主任务 · ${n} 个子任务，生成工作流…` : '整理成 1 个任务，生成工作流…'; }
+  $('#pzTasks').innerHTML = res.tasks.map((t, ti) => { const col = DOM[DI[t.domain]].col;
+    return `<div class="ptask" style="--c:${col}"><div class="ph"><input value="${esc(t.title)}" data-ti="${ti}" aria-label="任务标题">
+      <select data-dom="${ti}">${DOM.map(d => `<option value="${d.k}"${d.k === t.domain ? ' selected' : ''}>${d.zh}</option>`).join('')}</select></div>
+      <dl class="segs">
+        <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.timeFound === false ? '<span class="none">（没听到时间，先按默认）</span>' : ''}${t.repeat ? `<b style="color:var(--cyan)"> ↻ ${repeatText(t.repeat)} · 自动续期</b>` : ''}</dd>
+        <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
+        <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
+        <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd></dl>
+      <div class="flow"><div class="fl">WORKFLOW · ${subsOf(t)[0] ? `${subsOf(t).length} 个子任务 · ` : ''}${t.steps.length} 步 · 自动排提醒</div>${groupSteps(t, (s, i, n) => `<div class="fstep"><i>${n}</i><div>${esc(s.t)}<small>${fmtWhen(s.due)}</small></div></div>`)}</div></div>`; }).join('');
+  for (const c of $$('.ptask')) { c.classList.add('on'); await wait(reduce ? 0 : 220); for (const s of c.querySelectorAll('.fstep')) { s.classList.add('on'); await wait(reduce ? 0 : 110); } }
+  $('#scan').classList.add('ok'); $('#pzT').textContent = 'READY · 请确认'; $('#pzS').textContent = `${res.via || ''} · 标题和归属可直接改`;
+  $('#pzActs').style.display = 'flex';
+  $('#fab').classList.remove('busy');
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+/* App 内确认框：askConfirm(标题, {text, ok, cancel, danger}) → Promise<boolean> */
+let askOpen = null;
+function askConfirm(title, o = {}){
+  return new Promise(res => {
+    const el = $('#ask');
+    $('#askT').textContent = title; $('#askP').textContent = o.text || '';
+    $('#askK').textContent = o.danger ? 'DELETE · 删除' : 'CONFIRM · 确认';
+    $('#askYes').textContent = o.ok || '确认'; $('#askNo').textContent = o.cancel || '取消';
+    el.classList.toggle('danger', !!o.danger); el.classList.add('on');
+    const done = v => { el.classList.remove('on'); $('#askYes').onclick = $('#askNo').onclick = el.onclick = null; askOpen = null; res(v); };
+    askOpen = () => done(false);
+    $('#askYes').onclick = () => done(true);
+    $('#askNo').onclick = () => done(false);
+    el.onclick = e => { if (e.target === el) done(false); };
+  });
+}
+$('#pzBack').onclick = () => { $('#parse').classList.remove('on'); if (homeOn) showQp(); else openSheet('#sCap'); };
+$('#pzOk').onclick = () => {
+  $$('[data-ti]').forEach(inp => pending.tasks[+inp.dataset.ti].title = inp.value.trim() || pending.tasks[+inp.dataset.ti].title);
+  $$('[data-dom]').forEach(s => pending.tasks[+s.dataset.dom].domain = s.value);
+  pending.tasks.forEach(t => { const m = t.steps.find(s => s.main); if (m && !subsOf(t)[0]) m.t = t.title; addTask(t); });
+  const t0 = pending.tasks[0], ns = subsOf(t0)[0] ? subsOf(t0).length : 0;
+  flash(`已生成任务${ns ? `（含 ${ns} 个子任务）` : ''}，提醒已排好`);
+  $('#parse').classList.remove('on'); if (afterOk) afterOk(); pending = null;
+  renderAll();
+  if (homeOn) $('#bubble').classList.add('ping'), setTimeout(() => $('#bubble').classList.remove('ping'), 1600);
+  else scrollTo({top: 0, behavior: 'smooth'});
+};
+
+/* ================= 8. 提醒 ================= */
+let toastT = 0;
+function remind(t, s){
+  const col = DOM[DI[t.domain]].col, el = $('#toast');
+  el.style.setProperty('--c', col);
+  el.innerHTML = `<div class="ic">${new Date(s.due).getHours()}:${pad(new Date(s.due).getMinutes())}</div><div style="flex:1;min-width:0"><b>${s.main ? '1 小时后截止 · ' : ''}${esc(s.t)}</b><small>${DOM[DI[t.domain]].zh} · ${esc(t.title)}</small></div><button class="btn" data-open="${t.id}">查看</button>`;
+  el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 6500);
+  if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('星环 · ' + s.t, {body: t.title}); } catch(e) {}
+}
+function flash(msg){
+  const el = $('#toast'); el.style.setProperty('--c', '#45e6f5');
+  el.innerHTML = `<div class="ic">✓</div><div style="flex:1"><b>${esc(msg)}</b></div>`;
+  el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 3200);
+}
+$('#toast').onclick = () => $('#toast').classList.remove('on');
+function checkReminders(){
+  const nowTs = Date.now(); let changed = false;
+  tasks.forEach(t => t.steps.forEach(s => { if (!s.done && !s.notified && s.remind <= nowTs && s.remind > nowTs - 10 * MIN) { s.notified = true; changed = true; remind(t, s); } }));
+  if (changed) save();
+}
+
+/* ================= 9. 后台 → 悬浮球（模拟；正式版由 Android 悬浮窗实现） ================= */
+let homeOn = false;
+const APPS = [['电话', '#2fb36b', 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'], ['信息', '#3aa0ff', 'M4 5h16v11H8l-4 4z'],
+  ['相机', '#59606e', 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6'], ['相册', '#e8873a', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4'],
+  ['日历', '#e2474f', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'], ['地图', '#3dbb9a', 'M9 4l6 2 5-2v14l-5 2-6-2-5 2V6zM9 4v14M15 6v14'],
+  ['天气', '#4a7be0', 'M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11 2 3 3 0 0 0 1 6'], ['设置', '#6b7280', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'],
+  ['时钟', '#222831', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2'], ['计算器', '#f29d38', 'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1'],
+  ['文件', '#5a8dee', 'M4 6h6l2 2h8v11H4z'], ['音乐', '#ef4f6a', 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0']];
+$('#hmGrid').innerHTML = APPS.map(([n, c, p]) => `<div class="app"><i style="--g:linear-gradient(160deg,${c},${rgba(c, .7)})"><svg viewBox="0 0 24 24"><path d="${p}"/></svg></i>${n}</div>`).join('');
+const bub = $('#bubble');
+let bx = 0, by = 0;
+function placeBubble(){ bub.style.left = bx + 'px'; bub.style.top = by + 'px'; }
+function goHome(){
+  closeSheet(); homeOn = true; $('#home').classList.add('on'); bub.style.display = 'block';
+  if (!bx) { bx = innerWidth - 58 - 10; by = innerHeight * .55; }
+  placeBubble(); $('#fab').style.display = 'none';
+}
+function goApp(){ homeOn = false; hideQp(); $('#home').classList.remove('on'); bub.style.display = 'none'; $('#fab').style.display = ''; }
+$('#btnMin').onclick = async () => {
+  if (!NATIVE) return goHome();                          // 电脑预览：模拟桌面 + 悬浮球
+  const st = P.FloatBubble ? await P.FloatBubble.status().catch(() => ({})) : {};
+  if (!st.overlay) { if (await askConfirm('还没有悬浮窗权限', {text: '收起后不会出现悬浮球。现在去开启？', ok: '去开启', cancel: '直接收起'})) return P.FloatBubble.requestOverlay(); }
+  P.App.minimizeApp();
+};
+let drag = null, lpT = 0;
+bub.addEventListener('pointerdown', e => {
+  bub.setPointerCapture(e.pointerId);
+  drag = {sx: e.clientX, sy: e.clientY, ox: bx, oy: by, moved: false};
+  lpT = setTimeout(() => { if (drag && !drag.moved) { drag = null; goApp(); } }, 650);
+});
+bub.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.hypot(dx, dy) > 6) { drag.moved = true; clearTimeout(lpT); bub.classList.add('drag'); hideQp(); }
+  if (drag.moved) { bx = clamp(drag.ox + dx, 4, innerWidth - 62); by = clamp(drag.oy + dy, 30, innerHeight - 70); placeBubble(); }
+});
+bub.addEventListener('pointerup', () => {
+  clearTimeout(lpT); if (!drag) return;
+  bub.classList.remove('drag');
+  if (drag.moved) { bx = bx + 29 < innerWidth / 2 ? 8 : innerWidth - 66; placeBubble(); }          // 吸边
+  else ($('#qp').classList.contains('on') ? hideQp() : showQp());
+  drag = null;
+});
+function showQp(){
+  const q = $('#qp'), o = allSteps()[0];
+  $('#qpNext').innerHTML = o ? `<small>下一步 · ${fmtWhen(o.s.due)}</small>${esc(o.s.t)}` : '<small>下一步</small>暂无';
+  q.classList.add('on');
+  const w = q.offsetWidth, h = q.offsetHeight;
+  q.style.left = clamp(bx + 29 < innerWidth / 2 ? bx : bx + 58 - w, 8, innerWidth - w - 8) + 'px';
+  q.style.top = clamp(by + 66, 8, innerHeight - h - 8) + 'px';
+  if (q.offsetTop < by + 58 && q.offsetTop + h > by) q.style.top = clamp(by - h - 8, 8, innerHeight - h - 8) + 'px';
+}
+function hideQp(){ $('#qp').classList.remove('on'); }
+$('#qpX').onclick = hideQp;
+$('#qpOpen').onclick = goApp;
+$('#qpMic').onclick = () => startRec($('#qpText'), $('#qpMic'), null);
+$('#qpGo').onclick = () => { const v = $('#qpText').value.trim(); if (v) { hideQp(); $('#qpText').value = ''; quickAdd(v); } };
+
+/* ================= 10. 原生：系统提醒 / 悬浮球 / 返回键 ================= */
+/* 未来的提醒点全部交给系统闹钟：App 被划掉、手机锁屏也会响 */
+let schedSig = '';
+async function scheduleNative(){
+  if (!NATIVE || !P.FloatBubble) return;                  // 浏览器里没有原生桥，用页面内的提醒逻辑
+  const nowTs = Date.now(), list = [];
+  tasks.forEach(t => t.steps.forEach((s, i) => { if (!s.done && s.remind > nowTs) list.push({t, s, i}); }));
+  list.sort((a, b) => a.s.remind - b.s.remind);
+  const top = list.slice(0, 55);                          // 留 5 个名额给逾期追问，安卓对单个 App 的闹钟数有限制
+  /* 逾期追问：逾期满 1 天还没完成的步骤，第二天上午 9 点弹「还办吗？」三个按钮，每个步骤只追问一次 */
+  const t9 = new Date(); t9.setHours(9, 0, 0, 0); if (t9 <= nowTs) t9.setTime(t9.getTime() + DAY);
+  const nags = [];
+  for (const t of tasks) for (let i = 0; i < t.steps.length; i++) {
+    const s = t.steps[i];
+    if (s.done || s.nagged || nowTs - s.due < DAY || top.length + nags.length >= 60) continue;
+    nags.push({t, s, i,
+      id: hash(t.id + ':nag' + i) % 2000000000 + 1, at: +t9,
+      title: `逾期了 · ${s.main ? t.title : s.t}`,
+      body: `${fmtWhen(s.due)} 就该做了。还办吗？`});
+  }
+  const sig = top.map(o => `${o.t.id}${o.i}${o.s.remind}${o.s.t}`).join('|') + '|' + nags.map(o => o.id).join(',');
+  if (sig === schedSig) return; schedSig = sig;
+  try {
+    /* 走原生精确闹钟：到点屏幕底部弹卡片 + 状态栏通知兜底（点开直达任务），重启后自动重排 */
+    await P.FloatBubble.setReminders({
+      brief: buildBrief(), briefOn: store.get('nexus.briefOn', true) !== false,
+      list: top.map(o => ({
+        id: hash(o.t.id + ':' + o.i) % 2000000000 + 1,
+        at: o.s.remind,
+        title: o.s.main ? `1 小时后截止 · ${o.s.t}` : `${DOM[DI[o.t.domain]].zh} · ${o.s.t}`,
+        body: `${o.s.main ? '截止 ' : ''}${fmtWhen(o.s.due)} · ${o.t.title}${o.t.place ? ' · ' + o.t.place : ''}`,
+        taskId: o.t.id})).concat(nags.map(o => ({
+        id: o.id, at: o.at, kind: 'nag', title: o.title, body: o.body, taskId: o.t.id,
+        buttons: [{label: '✓ 完成了', act: `done:${o.t.id}:${o.i}`}, {label: '改天', act: `later:${o.t.id}`}, {label: '不办了', act: `drop:${o.t.id}`}]})))});
+    /* 排程成功才标记 nagged（失败下次重排还会再试，不会丢追问） */
+    if (nags.length) { nags.forEach(o => o.s.nagged = true); store.set(taskKey(), tasks); if (isCloud()) schedulePush(); }
+  } catch(e) { schedSig = ''; console.warn('系统提醒排程失败', e); }
+}
+/* 每日晨报文本：今天几个节点 + 最重要三件 + 逾期几件（每天 8 点原生闹钟弹出） */
+function buildBrief(){
+  const d = new Date(), dayEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 24, 0, 0, 0).getTime();
+  const todays = allSteps().filter(x => x.s.due < dayEnd);
+  const late = allSteps().filter(x => x.s.due < Date.now());
+  const top3 = todays.slice(0, 3).map(x => `${x.s.main ? '★' : '·'} ${x.s.t.slice(0, 18)}（${fmtWhen(x.s.due)}）`).join('；');
+  return `今天 ${todays.length} 个节点${late.length ? `，${late.length} 件已逾期` : ''}。${top3 ? '重点：' + top3 : '没有硬性安排，可以推进积压的事'}`;
+}
+/* 地点提醒：优先用服务端地名定位（配了高德 Key），不行就取手机当前 GPS；进范围原生弹底部卡片 */
+async function addGeoReminder(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (!NATIVE || !P.GeoNote) return flash('地点提醒需要安装版 App（浏览器里没有定位服务）');
+  flash('正在定位…');
+  try {
+    let geo = null;
+    if (t.place) {                                          /* 先试 AI 拆出的地名 → 经纬度（服务端要有高德 Key） */
+      try {
+        const r = await fetch(server() + '/api/geo?place=' + encodeURIComponent(t.place), {headers: apiHeaders(), signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined});
+        const j = await r.json();
+        if (j && j.found) geo = {lat: j.lat, lng: j.lng, src: '地名:' + t.place};
+      } catch(e) {}
+    }
+    if (!geo) {                                             /* 退回当前 GPS：人就在现场时用 */
+      const l = await P.GeoNote.fix({timeout: 15000});
+      if (l && l.lat) geo = {lat: l.lat, lng: l.lng, src: '当前位置'};
+      else return flash('没拿到定位：检查 App 的位置权限（设为「始终允许」最准），或到现场再设');
+    }
+    await P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: geo.lat, lng: geo.lng, radius: 300});
+    t.geo = {lat: geo.lat, lng: geo.lng, src: geo.src, radius: 300};
+    save();
+    openDetail(t.id);
+    flash(`已设：到「${t.place || t.title}」附近会弹提醒（${geo.src}）`);
+  } catch(e) { flash('设置失败：' + (e.message || e)); }
+}
+async function clearGeoReminder(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  try { if (NATIVE && P.GeoNote) await P.GeoNote.clear({taskId: id}); } catch(e) {}
+  t.geo = null; save(); openDetail(id); flash('已取消这处的附近提醒');
+}
+function syncBubble(){
+  if (!NATIVE || !P.FloatBubble) return;
+  const o = allSteps()[0], today = allSteps().filter(x => x.s.due < new Date().setHours(24, 0, 0, 0)).length;
+  P.FloatBubble.configure({badge: today, next: o ? `${fmtWhen(o.s.due)} ${o.s.t}` : '', server: server(), token: apiToken()}).catch(() => {});
+}
+/* 悬浮球随手记在后台交给云端拆好的结果：导入成任务（云端没通的只有原话，这里再解析一次） */
+let inboxBusy = Promise.resolve();
+function importInbox(){
+  if (!NATIVE || !P.FloatBubble) return inboxBusy;
+  return inboxBusy = inboxBusy.then(async () => {
+    const {items = []} = await P.FloatBubble.takeInbox().catch(() => ({}));
+    const added = [];
+    for (const it of items) {
+      const res = it.result && Array.isArray(it.result.tasks) && it.result.tasks.length ? normalize(it.result, it.text) : await parseInput(it.text);
+      added.push(addTask(asOneTask(res.tasks, it.text), true));
+    }
+    if (!added.length) return;
+    save(); renderAll(); added.forEach(burst);
+    flash(added.length === 1 ? `随手记已录入：${added[0].title}` : `随手记已录入 ${added.length} 个任务`);
+  }).catch(e => console.warn('导入随手记失败', e));
+}
+function openCapture(voice){
+  $('#parse').classList.remove('on');
+  openSheet('#sCap');
+  if (voice) setTimeout(() => startRec(capText, $('#mic'), s => $('#micHint').textContent = s), 450);
+  else setTimeout(() => capText.focus(), 350);
+}
+async function initNative(){
+  if (!NATIVE) return;
+  document.documentElement.classList.add('native');
+  $('#btnMin').lastChild.textContent = '收起';
+  const LN = P.LocalNotifications;
+  /* 恢复地理围栏：任务上还挂着 geo（换机/重装/系统重启后原生侧没有），重新登记一遍（幂等） */
+  if (P.GeoNote) tasks.filter(t => t.geo && !isDone(t)).forEach(t => {
+    P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: t.geo.lat, lng: t.geo.lng, radius: t.geo.radius || 300}).catch(() => {});
+  });
+  if (LN) try {
+    await LN.createChannel({id: 'nexus_remind', name: '任务提醒', description: '工作流节点到点提醒', importance: 5, visibility: 1, vibration: true});
+    if ((await LN.checkPermissions()).display !== 'granted') await LN.requestPermissions();
+    /* 提醒已改走原生闹钟：把旧版本用插件排的都撤掉，避免双份提醒 */
+    try { const pend = await LN.getPending(); if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id: n.id}))}); } catch(e) {}
+    LN.addListener('localNotificationActionPerformed', a => { const id = a.notification && a.notification.extra && a.notification.extra.taskId; if (id) openDetail(id); });
+  } catch(e) { console.warn(e); }
+  if (P.FloatBubble) {
+    P.FloatBubble.addListener('action', d => {
+      const a = String(d.action || '');
+      if (a.startsWith('openTask:')) { const id = a.slice(9); if (id) openDetail(id); }   // 提醒卡片 / 通知点进来直达任务
+      else if (a.startsWith('quick:')) { const v = a.slice(6).trim(); if (v) quickAdd(v); }  // 悬浮球随手记提交：自动拆解录入
+      else if (a.startsWith('done:')) {                                            // 逾期追问 · 完成了
+        const [, id, si] = a.split(':'), t = tasks.find(x => x.id === id);
+        if (t && t.steps[+si] && !t.steps[+si].done) toggleStep(id, +si);
+        if (t) openDetail(id);
+      }
+      else if (a.startsWith('later:')) {                                           // 逾期追问 · 改天（整体延后 1 天）
+        const id = a.slice(6), t = tasks.find(x => x.id === id);
+        if (t) { t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; s.nagged = false; } }); save(); renderAll(); openDetail(id); flash('已延后 1 天'); }
+      }
+      else if (a.startsWith('drop:')) {                                            // 逾期追问 · 不办了（确认后删除）
+        const id = a.slice(5), t = tasks.find(x => x.id === id);
+        if (t) { openDetail(id); askConfirm('不办了？删除这个任务？', {text: `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。`, ok: '确认删除', danger: true}).then(y => {
+          if (!y) return; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: id}).catch(() => {}); markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); flash('已删除');
+        }); }
+      }
+      else openCapture(a === 'voice');
+    });
+    P.FloatBubble.addListener('inbox', importInbox);
+    P.FloatBubble.addListener('cloud', () => { if (isCloud()) pullCloud().then(() => renderAll()); });   // 指挥台改了云端任务：立即同步+重排提醒
+    importInbox();
+    try {
+      const st = await P.FloatBubble.status();
+      if (!st.overlay && !store.get('nexus.askedOverlay', false)) {
+        store.set('nexus.askedOverlay', true);
+        if (await askConfirm('开启后台悬浮球？', {text: '退出 App 后桌面上会留一个星环球：单击随手记，长按直接语音。\n需要在下一页打开「显示在其他应用上层」。', ok: '去开启', cancel: '以后再说'})) P.FloatBubble.requestOverlay();
+      }
+    } catch(e) {}
+  }
+  if (P.App) P.App.addListener('backButton', () => {
+    if ($('#upd').classList.contains('on')) hideUpdate();
+    else if (askOpen) askOpen();
+    else if ($('#parse').classList.contains('on')) $('#parse').classList.remove('on');
+    else if (openSheetId) closeSheet();
+    else P.App.minimizeApp();                            // 返回键不退出，而是收到后台变成悬浮球
+  });
+  scheduleNative(); syncBubble();
+}
+
+/* ================= 10.5 一键更新 ================= */
+/* 新版本放在网站的 /nexus/ 下（电脑上运行「发布更新」自动上传）；这里比 versionCode 决定要不要更新 */
+const UPDATE_BASE = 'http://8.134.60.49:18376/nexus/';
+let appInfo = {version: '网页预览', build: '0'}, updMeta = null;
+async function loadAppInfo(){
+  if (NATIVE && P.App) try { appInfo = await P.App.getInfo(); } catch(e) {}
+  $('#verHint').textContent = `当前版本 v${appInfo.version}`;
+}
+async function checkUpdate(manual){
+  try {
+    const r = await fetch(UPDATE_BASE + 'version.json?t=' + Date.now(), {cache: 'no-store'}), m = await r.json();
+    store.set('nexus.updCheck', Date.now());
+    if (!m || !m.code) { if (manual) flash('云端还没有版本信息'); return; }
+    if (m.code > +appInfo.build || (!NATIVE && manual)) showUpdate(m);
+    else if (manual) flash(`已是最新版 v${appInfo.version}`);
+  } catch(e) { if (manual) flash('检查更新失败：' + (e.message || e)); }
+}
+function showUpdate(m){
+  updMeta = m;
+  $('#updT').textContent = `发现新版本 v${m.version}`;
+  $('#updMeta').textContent = `当前 v${appInfo.version} → v${m.version} · ${(m.size / 1048576).toFixed(1)} MB · ${m.date || ''}`;
+  $('#updNotes').textContent = m.notes || '体验优化与问题修复';
+  $('#updBar').hidden = true; $('#updYes').disabled = false; $('#updYes').textContent = '立即更新'; $('#updNo').textContent = '以后再说';
+  $('#upd').classList.add('on');
+}
+function hideUpdate(){ $('#upd').classList.remove('on'); }
+async function doUpdate(){
+  const m = updMeta; if (!m) return;
+  const url = UPDATE_BASE + (m.url || 'nexus-ring.apk') + '?v=' + m.code;
+  if (!NATIVE || !P.Updater) { window.open(url, '_blank'); return; }   // 电脑预览：直接下载
+  const U = P.Updater;
+  if (!(await U.canInstall()).allowed) {
+    hideUpdate();
+    if (await askConfirm('需要允许安装更新', {text: '安卓要求先给「星环」打开「安装未知应用」权限，只需要开一次。\n开好后返回 App，会自动继续更新。', ok: '去开启'})) {
+      store.set('nexus.updResume', 1); U.openInstallSettings();
+    }
+    return;
+  }
+  $('#updYes').disabled = true; $('#updYes').textContent = '下载中…'; $('#updBar').hidden = false;
+  const sub = await U.addListener('progress', d => { const p = d.pct >= 0 ? d.pct : 0; $('#updFill').style.width = p + '%'; $('#updPct').textContent = d.pct >= 0 ? p + '%' : (d.got / 1048576).toFixed(1) + ' MB'; });
+  try {
+    await U.install({url, sha256: m.sha256 || ''});
+    $('#updPct').textContent = '已打开安装界面'; $('#updYes').textContent = '点「安装」完成更新'; $('#updNo').textContent = '关闭';
+  } catch(e) {
+    $('#updYes').disabled = false; $('#updYes').textContent = '重试'; $('#updPct').textContent = '失败：' + (e.message || e);
+  } finally { sub.remove(); }
+}
+$('#updYes').onclick = doUpdate;
+$('#updNo').onclick = hideUpdate;
+$('#btnUpd').onclick = () => checkUpdate(true);
+async function initUpdate(){
+  await loadAppInfo();
+  const last = store.get('nexus.updCheck', 0);
+  if (Date.now() - last > 6 * H) setTimeout(() => checkUpdate(false), 2500);   // 启动后稍等再查，不抢首屏
+}
+if (P.App) P.App.addListener('resume', async () => {
+  if (store.get('nexus.updResume', 0) && P.Updater && (await P.Updater.canInstall()).allowed) { store.set('nexus.updResume', 0); if (updMeta) { showUpdate(updMeta); doUpdate(); } }
+  else if (Date.now() - store.get('nexus.updCheck', 0) > 6 * H) checkUpdate(false);
+});
+
+/* ================= 11. 账号：注册 / 登录 / 云端同步 ================= */
+let lgMode = 'login';                                   // login | register
+let lgBusy = false;
+const lgHint = (txt, cls) => { const el = $('#lgHint'); el.textContent = txt || ''; el.className = 'lghint' + (cls ? ' ' + cls : ''); };
+
+function openLogin(mode){
+  lgMode = mode || 'login';
+  $('#lgTitle').textContent = lgMode === 'login' ? '登录' : '注册';
+  $('#lgDesc').textContent = lgMode === 'login'
+    ? '登录后，任务按账号独立存云端；同一账号换手机登录，数据还在。'
+    : '注册一个账号就能用。每个人一份数据，互不可见。';
+  $('#lgGo').textContent = lgMode === 'login' ? '登录' : '注册并登录';
+  $('#lgSwitch').textContent = lgMode === 'login' ? '没有账号？去注册' : '已有账号？去登录';
+  $('#lgUrl').value = server();
+  lgHint('');
+  $('#lg').classList.add('on');
+  setTimeout(() => $('#lgName').focus(), 260);
+}
+const closeLogin = () => $('#lg').classList.remove('on');
+$('#lgSwitch').onclick = () => openLogin(lgMode === 'login' ? 'register' : 'login');
+$('#lgLater').onclick = () => { store.set('nexus.localMode', true); closeLogin(); flash('先用本地模式：数据只存在这台手机上'); };
+$('#btnAcct').onclick = () => { closeSheet(); openLogin('login'); };
+
+/* 登录 / 注册：成功后把本地这份数据并到账号里，再上传云端 */
+async function lgSubmit(){
+  if (lgBusy) return;
+  const name = $('#lgName').value.trim(), pw = $('#lgPass').value;
+  if (!name) return lgHint('先填用户名', 'err');
+  if (!pw) return lgHint('先填密码', 'err');
+  lgBusy = true; lgHint('处理中…'); $('#lgGo').disabled = true;
+  const base = ($('#lgUrl').value.trim() || server()).replace(/\/+$/, '');
+  try {
+    const r = await fetch(base + '/api/auth/' + (lgMode === 'login' ? 'login' : 'register'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, password: pw})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    store.set('nexus.server', base);
+    auth = {token: j.token, user: j.user};
+    store.set('nexus.auth', auth);
+    /* 切到这个账号：只读它自己的本地缓存。别人在这台手机上用过的数据不能带进来 */
+    const mine = store.get(taskKey(), null);
+    tasks = (mine && mine.length) ? mine : [];
+    const firstLogin = !store.get('nexus.legacyClaimed', false);
+    closeLogin(); $('#lgPass').value = '';
+    lgHint('');
+    if (firstLogin) { claimLegacy(); }        // 第一次用账号功能：把本机旧数据归到这个账号
+    await pullCloud(true);
+    if (!tasks.length) seed();                // 新账号给一份示例，先看看长什么样
+    renderAcct(); renderAll();
+    flash('欢迎，' + j.user.name + '。数据已存到你的账号里');
+  } catch(e) {
+    lgHint(String(e.message || e), 'err');
+  } finally { lgBusy = false; $('#lgGo').disabled = false; }
+}
+$('#lgGo').onclick = lgSubmit;
+$('#lgPass').onkeydown = e => { if (e.key === 'Enter') lgSubmit(); };
+$('#lgName').onkeydown = e => { if (e.key === 'Enter') $('#lgPass').focus(); };
+
+/* 退出登录：回到本地模式，账号里的数据留在云端（本地缓存也留着，下次登录直接续上） */
+function logout(){
+  if (!auth) return;
+  store.set(taskKey(), tasks);                            // 本地留一份这个账号的缓存
+  auth = null; store.set('nexus.auth', null);
+  tasks = store.get('nexus.tasks.v1', null) || [];        // 本地模式的数据在另一个桶里
+  if (!tasks.length) seed();
+  renderAcct(); renderAll();
+  flash('已退出登录，回到本地模式');
+}
+
+/* 删除的任务记一笔，免得下次同步又从云端冒出来 */
+const delKey = () => 'nexus.del.' + (auth ? auth.user.id : 'local');
+const getDeleted = () => store.get(delKey(), []);
+const markDeleted = ids => {
+  const list = getDeleted().concat(ids);
+  store.set(delKey(), [...new Set(list)].slice(-3000));
+};
+/* 拉云端：云端为准，本地独有的（离线时记的）补上，本地删掉的从云端剔除 */
+async function pullCloud(force){
+  if (!isCloud()) return false;
+  try {
+    const r = await fetch(server() + '/api/data', {headers: apiHeaders()});
+    if (r.status === 401) { logout(); flash('登录已过期，请重新登录'); return false; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    const del = new Set([].concat(getDeleted(), j.deleted || []));
+    const remote = (Array.isArray(j.tasks) ? j.tasks : []).filter(t => !del.has(t.id));
+    const seen = new Set(remote.map(t => t.id));
+    const localOnly = (tasks || []).filter(t => !seen.has(t.id) && !del.has(t.id));
+    const merged = remote.concat(localOnly);
+    const changed = merged.length !== (tasks || []).length || localOnly.length;
+    tasks = merged;
+    store.set(taskKey(), tasks);
+    if (changed) { save(); if (NATIVE) scheduleNative(); }
+    setSyncState('已同步');
+    return true;
+  } catch(e) {
+    setSyncState('离线');
+    return false;
+  }
+}
+
+/* 老数据认领：只有一个账号能领走本机旧版本地那批任务（nexus.tasks.v1），领过就不再认领
+   —— 避免同一台手机上换人登录时把别人的数据带进新账号。领走后本地那份就清掉，别留在公共桶里 */
+function claimLegacy(){
+  if (!isCloud()) return;
+  if (store.get('nexus.legacyClaimed', false)) return;
+  store.set('nexus.legacyClaimed', true);
+  const legacy = store.get('nexus.tasks.v1', null);
+  if (!legacy || !legacy.length) return;
+  const real = legacy.filter(t => !isDemo(t));            // 示例数据不算个人任务
+  const seen = new Set(tasks.map(t => t.id));
+  const add = real.filter(t => !seen.has(t.id));
+  if (add.length) { tasks = tasks.concat(add); flash('已把本机原来的 ' + add.length + ' 条任务归到这个账号'); }
+  store.set('nexus.tasks.v1', legacy.filter(t => isDemo(t)));   // 剩下的示例数据留在本地桶
+}
+
+/* 上传云端：改动后延迟 1.5 秒再传，攒一串操作一次发完 */
+let pushTimer = null, pushing = false;
+function schedulePush(){
+  if (!isCloud()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushCloud, 1500);
+}
+async function pushCloud(){
+  if (!isCloud() || pushing) return;
+  pushing = true; setSyncState('同步中');
+  try {
+    const del = getDeleted();
+    const body = {tasks: tasks.filter(t => !isDemo(t)), deleted: del};      // 示例数据不上云
+    const r = await fetch(server() + '/api/data', {method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body)});
+    if (r.status === 401) { logout(); flash('登录已过期，请重新登录'); return; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    store.set(syncKey(), Date.now());
+    setSyncState('已同步');
+  } catch(e) { setSyncState('离线'); }
+  finally { pushing = false; }
+}
+function setSyncState(s){
+  const el = $('#syncState'); if (!el) return;
+  el.textContent = s;
+  el.className = 'syncstate' + (s === '已同步' ? ' on' : s === '同步中' ? ' busy' : '');
+}
+/* 设置页里的账号卡片 */
+function renderAcct(){
+  const box = $('#acctBox'), hint = $('#acctHint'), who = $('#who');
+  if (who) { who.innerHTML = auth ? `<i style="background:var(--cyan)"></i>${esc(auth.user.name)}` : '<i></i>本地'; }
+  if (!box) return;
+  if (auth) {
+    box.innerHTML = `<div class="acct"><div class="av">${esc(auth.user.name.slice(0, 1).toUpperCase())}</div>
+      <div class="an"><b>${esc(auth.user.name)}</b><small>ID ${esc(auth.user.id)} · 云端独立存储</small></div>
+      <span class="syncstate" id="syncState">已同步</span></div>
+      <div class="cap-row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="btnSwitchAcct">切换账号</button><button class="btn" id="btnLogout">退出登录</button>
+      <span class="cap-hint">切换账号后，这台手机上会显示新账号的任务</span></div>`;
+    hint.textContent = '登录中：数据按账号独立存云端，换设备登录同一账号数据还在';
+    $('#btnLogout').onclick = () => { if (askConfirm('退出登录？', {text: '账号里的数据会留在云端，下次登录同一账号还在。这台手机会切回本地模式。', ok: '退出'})) logout(); };
+    $('#btnSwitchAcct').onclick = () => { closeSheet(); openLogin('login'); };
+  } else {
+    box.innerHTML = '';
+    hint.textContent = '未登录：数据只存在这台手机上，别人看不到。登录后可云端同步';
+  }
+}
+
+/* ================= 12. 设置 ================= */
+const onlyApp = () => flash('这个开关只在手机 App 里有效');
+async function refreshPerm(){
+  if (!NATIVE || !P.FloatBubble) return;
+  try {
+    const st = await P.FloatBubble.status(), ln = P.LocalNotifications ? (await P.LocalNotifications.checkPermissions()).display : '?';
+    $('#btnOverlay').textContent = '悬浮窗权限' + (st.overlay ? ' ✓' : ' ✕');
+    $('#btnBattery').textContent = '电池白名单' + (st.batteryOk ? ' ✓' : ' ✕');
+    $('#btnNotify').textContent = '通知权限' + (ln === 'granted' ? ' ✓' : ' ✕');
+    $('#btnBubble').textContent = '悬浮球：' + (st.enabled ? '开' : '关');
+    $('#btnBrief').textContent = '晨报：' + (store.get('nexus.briefOn', true) !== false ? '开' : '关');
+  } catch(e) {}
+}
+$('#btnSet').onclick = () => { $('#apiUrl').value = server(); $('#apiTok').value = token(); tokHint(); openSheet('#sSet'); refreshPerm(); };
+function tokHint(){
+  const raw = $('#apiTok').value, v = cleanTok(raw), el = $('#tokHint');
+  const fixed = !/[?&#]t=/.test(raw) && raw.replace(/\s/g, '') !== v ?' · 已把全角字符转成半角' : '';
+  el.textContent = v ? `已输入 ${v.length} 位${fixed}` : '还没有口令：扫配对码，或长按上面的输入框选「粘贴」';
+  el.style.color = !v || /[^0-9a-zA-Z]/.test(v) ? 'var(--amber)' : 'var(--dim)';
+}
+/* 配对：扫码打开 nexusring://pair?t=口令 → 自动存好口令，不用手输 */
+function applyPair(url){
+  const m = String(url || '').match(/^nexusring:\/\/pair\b.*?[?&#]t=([0-9a-zA-Z]+)/); if (!m) return;
+  store.set('nexus.token', m[1]);
+  if (openSheetId === '#sSet') { $('#apiTok').value = m[1]; tokHint(); }
+  flash('配对成功，口令已自动填好'); pingCore();
+}
+if (P.App) {
+  P.App.addListener('appUrlOpen', d => applyPair(d.url));
+  P.App.getLaunchUrl().then(d => d && applyPair(d.url)).catch(() => {});
+}
+$('#apiTok').oninput = tokHint;
+$('#setSave').onclick = () => { store.set('nexus.server', $('#apiUrl').value.trim()); store.set('nexus.token', cleanTok($('#apiTok').value)); closeSheet(); flash('已保存'); };
+$('#btnTest').onclick = async () => {
+  const base = ($('#apiUrl').value.trim() || DEFAULT_SERVER).replace(/\/+$/, ''), h = $('#testHint');
+  h.textContent = '连接中…';
+  if (!isCloud() && !cleanTok($('#apiTok').value)) { h.textContent = '口令是空的：扫配对码，或长按输入框粘贴'; h.style.color = 'var(--amber)'; return; }
+  try {
+    const r = await fetch(base + '/api/health', {headers: apiHeaders({'X-App-Token': isCloud() ? auth.token : cleanTok($('#apiTok').value)})}), j = await r.json();
+    h.textContent = !j.ok ? '服务异常' : j.auth === false ? '已连上，但口令不对'
+      : `已连上 · ${j.cores.map(c => c.name + ' ' + c.model).join(' / ')}${j.users ? ' · ' + j.users + ' 个账号' : ''}`;
+    h.style.color = j.ok && j.auth !== false ? 'var(--green)' : 'var(--amber)';
+  } catch(e) { h.textContent = '连不上：' + (e.message || e); h.style.color = 'var(--red)'; }
+};
+$('#btnResplitAll').onclick = async () => {
+  const L = live().filter(t => !subsOf(t)[0] && !isDemo(t));          // 示例数据不动
+  if (!L.length) return flash('进行中的任务都已经拆好了');
+  if (!await askConfirm(`重新拆解 ${L.length} 个进行中的任务？`, {text: 'AI 会按原话重新判断：复杂的拆成子任务，简单的保持步骤。已勾选完成的同名步骤会保留。', ok: '开始拆解'})) return;
+  closeSheet(); let ok = 0;
+  for (let i = 0; i < L.length; i++) { flash(`AI 重新拆解中 ${i + 1}/${L.length}…`); if (await resplit(L[i].id, true)) ok++; }
+  renderAll(); flash(`完成：${ok}/${L.length} 个任务已重新拆解${L.some(t => subsOf(t)[0]) ? `，其中 ${L.filter(t => subsOf(t)[0]).length} 个拆成了子任务` : ''}`);
+};
+$('#btnReset').onclick = async () => {
+  if (!await askConfirm('清空当前任务并恢复示例数据？', {text: isCloud() ? '你记录的所有任务都会被清空（云端也会同步清掉），无法恢复。' : '你记录的所有任务都会被清空，无法恢复。', ok: '确认清空', danger: true})) return;
+  if (isCloud()) markDeleted(tasks.map(t => t.id));      // 云端也要删，不然同步会又冒出来
+  seed(); closeSheet(); renderAll();
+};
+$('#btnOverlay').onclick = () => NATIVE ? P.FloatBubble.requestOverlay() : onlyApp();
+$('#btnBattery').onclick = () => NATIVE ? P.FloatBubble.requestBattery() : onlyApp();
+$('#btnBubble').onclick = async () => {
+  if (!NATIVE) return onlyApp();
+  const st = await P.FloatBubble.status();
+  await P.FloatBubble.configure({enabled: !st.enabled}); refreshPerm();
+};
+/* 晨报开关：每天 8 点的今日汇总卡片 */
+$('#btnBrief').onclick = async () => {
+  if (!NATIVE) return onlyApp();
+  const cur = store.get('nexus.briefOn', true) !== false;
+  store.set('nexus.briefOn', !cur);
+  await scheduleNative();                                  // 立刻把新状态同步给原生闹钟
+  refreshPerm();
+  flash(!cur ? '已开启晨报：每天 8 点弹今日安排' : '已关闭晨报');
+};
+$('#btnNotify').onclick = async () => {
+  if (NATIVE && P.LocalNotifications) { await P.LocalNotifications.requestPermissions(); return refreshPerm(); }
+  if (!('Notification' in window)) return flash('此浏览器不支持系统通知');
+  const p = await Notification.requestPermission(); flash(p === 'granted' ? '系统通知已开启' : '未获得通知权限');
+};
+if (P.App) P.App.addListener('resume', () => { if (openSheetId === '#sSet') refreshPerm(); importInbox(); checkReminders(); renderAll(); });
+
+/* ================= 13. 启动 ================= */
+/* 账号模式下先拉云端再决定要不要给示例数据；本地模式直接用本机缓存 */
+if (!isCloud() && !tasks.length) seed();
+function clock(){
+  const d = new Date(), s = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  $('#clk').textContent = s; $('#hmT').textContent = s.slice(0, 5); $('#hmC').textContent = s.slice(0, 5);
+  $('#hmD').textContent = `${d.getMonth() + 1}月${d.getDate()}日 星期${WK[d.getDay()]}`;
+  tickCd();
+}
+stars(); resize();
+use3D = !!(window.Ring3D && Ring3D.init($('.ringwrap'), {domains: DOM,
+  onTask: id => { selId = id; openDetail(id); renderAll(); },
+  onDomain: i => { filter = i == null || filter === i ? null : i; if (i == null) selId = null; renderAll(); }}));
+if (use3D) { $('#ring').style.display = 'none'; $('#vmode').onclick = () => $('#vmode b').textContent = Ring3D.cycleMode(); }
+else $('#vmode').style.display = 'none';
+renderAll(); clock(); checkReminders(); initNative();
+renderAcct();
+setInterval(clock, 1000);
+/* 第一次打开：问一句要不要注册账号（多人用就注册；一个人用可以跳过） */
+setTimeout(() => {
+  if (isCloud() || store.get('nexus.localMode', false) || store.get('nexus.askedAcct', false)) return;
+  store.set('nexus.askedAcct', true);
+  openLogin('register');
+}, 900);
+/* 顶栏状态灯：云端双核是否在线（离线时显示 LOCAL = 本地规则兜底） */
+async function pingCore(){
+  const el = $('#core');
+  try {
+    const r = await fetch(server() + '/api/health', {headers: apiHeaders({'X-App-Token': apiToken()})}), j = await r.json();
+    const good = j.ok && j.auth !== false;
+    el.className = 'status ' + (good ? 'on' : 'off'); el.lastChild.textContent = good ? `GLM ×${j.cores.length}` : 'TOKEN?';
+  } catch(e) { el.className = 'status off'; el.lastChild.textContent = 'LOCAL'; }
+}
+pingCore(); setInterval(pingCore, 60000);
+/* ================= 苹果网页版：推送提醒 + Siri 快捷指令 ================= */
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const swReady = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).catch(e => { console.warn('SW', e); return null; }) : Promise.resolve(null);
+async function subscribePush(){
+  const reg = await swReady;
+  if (!reg || !('pushManager' in reg)) throw new Error(isIOS && !standalone ? '先「添加到主屏幕」，再从主屏图标打开星环' : '这个浏览器不支持推送');
+  const {key} = await (await fetch('/gw/vapid')).json();
+  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uBytes(key)});
+  const r = await fetch('/gw/subscribe', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sub: sub.toJSON(), token: auth.token})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return sub;
+}
+function pushUI(){
+  const on = store.get('nexus.push', false) && 'Notification' in window && Notification.permission === 'granted';
+  $('#btnPush').textContent = on ? '提醒已开启 ✓' : '开启提醒';
+  $('#pushHint').textContent = !isCloud() ? '先登录账号：提醒按账号推送' : isIOS && !standalone ? '先「添加到主屏幕」，再从主屏图标打开星环' : on ? '到点会推到通知栏，锁屏也能收到' : '点「开启提醒」，在弹窗里选「允许」';
+}
+$('#btnPush').onclick = async () => {
+  if (!isCloud()) return flash('先登录账号，提醒按账号推送');
+  if (!('Notification' in window)) return flash(isIOS && !standalone ? '先「添加到主屏幕」，再从主屏图标打开星环' : '这个浏览器不支持通知');
+  const perm = await Notification.requestPermission();      // 必须是点击里第一个异步动作，iOS 才弹授权
+  if (perm !== 'granted') return flash('没有允许通知：设置 → 通知 → 星环 → 允许通知');
+  try { await subscribePush(); store.set('nexus.push', true); flash('提醒已开启：到点推到通知栏'); }
+  catch (e) { flash('开启失败：' + (e.message || e)); }
+  pushUI();
+};
+$('#btnPushTest').onclick = async () => {
+  try {
+    const reg = await swReady, sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+    if (!sub) return flash('先点「开启提醒」');
+    const r = await fetch('/gw/test-push', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({endpoint: sub.endpoint})});
+    const j = await r.json().catch(() => ({}));
+    flash(r.ok && j.result === 'ok' ? '测试提醒已发出，看一眼通知栏' : '发送失败：' + (j.error || j.result || r.status));
+  } catch (e) { flash('发送失败：' + (e.message || e)); }
+};
+/* Siri / 轻点背面：每个账号一个专属地址，快捷指令里粘贴即可 */
+async function shortcutUI(){
+  const box = $('#scBox');
+  if (!isCloud()) { box.textContent = '登录后这里会给出你专属的快捷指令地址。'; return; }
+  try {
+    const r = await fetch('/gw/capkey', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: auth.token})});
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    const url = location.origin + '/gw/c/' + j.key;
+    box.innerHTML = `<div class="sclink"><input id="scUrl" readonly value="${esc(url)}"><button class="btn" id="scCopy">复制地址</button></div>
+      <ol class="steps-ol"><li>打开 <b>快捷指令</b> App，点右上角 <b>＋</b></li>
+      <li>添加操作 <b>听写文本</b>（语言选「中文（中国大陆）」）</li>
+      <li>添加操作 <b>获取 URL 内容</b>：URL 粘贴上面的地址；展开后方法选 <b>POST</b>，请求体选 <b>JSON</b>，新增字段 <b>text</b>（文本），值选上一步的「听写文本」</li>
+      <li>添加操作 <b>获取词典值</b>：键填 <b>say</b></li>
+      <li>添加操作 <b>显示通知</b>（或「朗读文本」），内容选「词典值」</li>
+      <li>把快捷指令命名为 <b>记到星环</b>。以后说「嘿 Siri，记到星环」就能记</li>
+      <li>想更快：设置 → 辅助功能 → 触控 → <b>轻点背面</b> → 轻点两下 → 选「记到星环」</li></ol>
+      <div style="margin-top:6px;color:var(--mute)">这个地址等于你的账号钥匙，不要发给别人。</div>`;
+    $('#scCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); flash('地址已复制'); } catch (e) { $('#scUrl').select(); document.execCommand('copy'); flash('地址已复制'); } };
+  } catch (e) { box.textContent = '快捷指令地址获取失败：' + (e.message || e); }
+}
+const openSet0 = $('#btnSet').onclick;
+$('#btnSet').onclick = e => { openSet0 && openSet0(e); pushUI(); shortcutUI(); };
+/* 每次打开都刷新订阅里的登录令牌（30 天有效），不然一个月后就收不到提醒 */
+if (isCloud() && store.get('nexus.push', false) && 'Notification' in window && Notification.permission === 'granted') subscribePush().catch(e => console.warn('刷新订阅', e));
+/* 没装到主屏：底部提示一次 */
+if (isIOS && !standalone && !store.get('nexus.iosbarSeen', false)) $('#iosbar').classList.add('on');
+$('#iosbarX').onclick = () => { $('#iosbar').classList.remove('on'); store.set('nexus.iosbarSeen', true); };
+/* 点通知进来：直接打开那个任务 */
+{ const tid = new URLSearchParams(location.search).get('task'); if (tid) setTimeout(() => { if (tasks.some(t => t.id === tid)) openDetail(tid); history.replaceState(null, '', location.pathname); }, 900); }
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.task && tasks.some(t => t.id === ev.data.task)) openDetail(ev.data.task); });
+/* 回到前台：拉一次云端，别的设备（安卓 / Siri）记的任务马上出现 */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && isCloud() && typeof pullCloud === 'function') pullCloud(); });
+/* 登录状态下：启动先拉一次云端数据，之后每次回到前台也拉一次 */
+if (isCloud()) {
+  pullCloud().then(() => { if (!tasks.length) seed(); renderAll(); });
+  setTimeout(() => { if (!tasks.length && isCloud()) seed(); }, 4000);
+}
+setInterval(() => { if (isCloud() && document.visibilityState === 'visible') pullCloud(); }, 120000);
+addEventListener('online', () => { if (isCloud()) pullCloud(); });
+/* 升级后问一次：之前没拆子任务的进行中任务，要不要让 AI 重新拆（真实任务才问，示例数据不问） */
+setTimeout(() => {
+  if (true) return;
+  store.set('nexus.resplitAsked', true);
+  const n = live().filter(t => !subsOf(t)[0] && !isDemo(t)).length;
+  if (n) $('#btnResplitAll').onclick();
+}, 4000);
+if (use3D) setInterval(() => { $('#ringFps').textContent = `${Ring3D.fps} FPS · WEBGL`; }, 2000);
+setInterval(() => { checkReminders(); }, 10000);
+setInterval(renderAll, 60000);
+addEventListener('resize', () => { resize(); stars(); });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -14,3 +14,8 @@ deploy/nexus-deploy.tar.gz
 
 # WorkBuddy 本地工作区数据
 .workbuddy/
+
+# 苹果版：首次安装命令（生成物）、网关运行数据
+ios-pwa/deploy/install-command.txt
+ios-pwa/gateway/data/
+ios-pwa/gateway/gateway.env
