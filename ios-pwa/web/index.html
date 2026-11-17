@@ -540,6 +540,42 @@ textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%
 .syncstate{border-radius:999px;font:500 10.5px var(--ui);padding:2px 8px}
 .qp{border-radius:16px}
 
+/* 个人信息 / 协助任务 */
+.asin{margin-top:12px;padding:14px 14px 12px 16px;border-radius:var(--r-lg,16px);border:1px solid color-mix(in srgb,var(--cyan) 40%,transparent);background:linear-gradient(135deg,rgba(69,230,245,.08),rgba(255,255,255,.02))}
+.asin + .asin{margin-top:8px}
+.asin .k{font-size:11px;letter-spacing:.14em;color:var(--cyan)}
+.asin h3{font-size:15.5px;font-weight:600;margin:4px 0 2px;line-height:1.45}
+.asin p{font-size:12.5px;color:var(--dim);line-height:1.6}
+.asin ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--tx);line-height:1.7}
+.asin ol small{color:var(--dim);margin-left:6px}
+.asin .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.asin .acts .btn{flex:1}
+.asin input{width:100%;height:38px;margin-top:8px;border-radius:var(--r-sm,10px);border:1px solid var(--line2);background:rgba(0,0,0,.3);color:var(--tx);padding:0 10px;font-size:13px;outline:none}
+.aschip{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;font-size:11px;line-height:18px;border:1px solid currentColor;vertical-align:1px}
+.aschip.pending{color:#ffb547}.aschip.accepted{color:var(--cyan)}.aschip.rejected{color:var(--red)}.aschip.done{color:#46d39a}
+.asbox{margin-top:12px;padding:12px;border-radius:var(--r-md,12px);border:1px solid var(--line2);background:rgba(255,255,255,.025)}
+.asbox .fl{font-size:11px;letter-spacing:.12em;color:var(--dim);margin-bottom:6px}
+.asrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.asrow:first-of-type{border-top:0}
+.asrow b{font-weight:500}
+.asrow .sp{flex:1;min-width:120px}
+.asrow small{display:block;color:var(--dim);font-size:11.5px;line-height:1.5}
+.asrow .btn{height:30px;padding:0 10px;font-size:12px}
+.asfrom{margin:10px 0 0;padding:8px 10px;border-radius:var(--r-sm,10px);background:rgba(69,230,245,.08);color:var(--cyan);font-size:12.5px;line-height:1.6}
+.aspick{max-height:210px;overflow:auto;margin-top:4px;border:1px solid var(--line);border-radius:var(--r-sm,10px)}
+.aspick label{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
+.aspick label:first-child{border-top:0}
+.aspick input[type=checkbox]{flex:none;width:18px;height:18px;min-height:0;margin:2px 0 0;padding:0;border:0;background:none;accent-color:var(--cyan)}
+.aspick label > span{flex:1;min-width:0}
+.aspick small{display:block;color:var(--dim);font-size:11px}
+.aspick label.on{background:rgba(69,230,245,.06)}
+.aspick label.off{opacity:.45}
+.recent{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.recent button{height:28px;padding:0 10px;border-radius:99px;border:1px solid var(--line2);background:none;color:var(--dim);font-size:12px}
+.profrow{display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:var(--r-md,12px);border:1px dashed var(--line2);font-size:13px}
+.profrow .sp{flex:1;min-width:0;line-height:1.55}
+.profrow small{display:block;color:var(--dim);font-size:11.5px}
+.profrow.need{border-color:color-mix(in srgb,#ffb547 60%,transparent);color:#ffb547}
 /* 苹果网页版：隐藏安卓专属功能；顶部让出刘海 */
 #btnMin,.field:has(#apiUrl),.field:has(#apiTok),.cap-row:has(#btnTest),.field:has(#lgUrl),
 .cap-row:has(#btnOverlay),#permNote,.field:has(+ .cap-row #btnOverlay),.cap-row:has(#btnUpd),.field:has(+ .cap-row #btnUpd){display:none!important}
@@ -582,6 +618,7 @@ textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%
     <div class="stat" id="sLateBox"><small><i>RISK</i>逾期 / 风险</small><b id="sLate">0</b></div>
   </div>
 
+  <div id="asIn"></div>
   <div class="sec"><div class="lab"><span>下一步</span><i>NEXT</i></div></div>
   <div class="next hud" id="next"></div>
 
@@ -639,6 +676,29 @@ textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%
   <div id="scBox" class="note" style="margin-top:0">登录后这里会给出你专属的快捷指令地址。</div>
   <div class="cap-row"><button class="btn" id="btnResplitAll">AI 重新拆解进行中的任务</button><button class="btn" id="btnReset">重置示例数据</button></div>
   <button class="submit" id="setSave">保存</button>
+</div>
+
+<!-- 个人信息 -->
+<div class="sheet" id="sProf">
+  <div class="grab"></div>
+  <h2>个人信息</h2>
+  <div class="sub">别人派协助任务时按「姓名」找你，所以姓名全站唯一，不能有空格</div>
+  <div class="field"><label>姓名</label><input id="pfName" placeholder="例：王小明（2~20 个字，不能有空格）" autocomplete="name" maxlength="20" autocorrect="off" spellcheck="false" style="font-family:inherit;font-size:15px"></div>
+  <div class="field"><label>手机号</label><input id="pfPhone" placeholder="11 位手机号" inputmode="numeric" autocomplete="tel" style="font-size:15px"></div>
+  <div class="lghint" id="pfHint"></div>
+  <button class="submit" id="pfSave">保存</button>
+</div>
+
+<!-- 派人协助 -->
+<div class="sheet" id="sAssign">
+  <div class="grab"></div>
+  <h2>派人协助</h2>
+  <div class="sub" id="agSub"></div>
+  <div class="field"><label>要对方做哪些步骤</label><div class="aspick" id="agSteps"></div></div>
+  <div class="field"><label>协助人姓名（对方「个人信息」里的姓名，一字不差）</label><input id="agTo" placeholder="例：王小明" maxlength="20" autocorrect="off" spellcheck="false" style="font-family:inherit;font-size:15px"><div class="recent" id="agRecent"></div></div>
+  <div class="field"><label>留言（可选）</label><textarea id="agNote" rows="2" style="min-height:64px" placeholder="例：图纸在共享盘「消防」文件夹，有问题直接打我电话"></textarea></div>
+  <div class="lghint" id="agHint"></div>
+  <button class="submit" id="agGo">发给对方</button>
 </div>
 
 <!-- 解析过程 -->
@@ -1269,7 +1329,7 @@ function renderAll(){
   const fp = $('#fpill');
   fp.classList.toggle('on', filter != null);
   if (filter != null) { fp.textContent = `仅看 ${DOM[filter].zh} · 点中心恢复`; fp.style.borderColor = DOM[filter].col; }
-  renderNext(); renderTl(); renderAllTasks(); renderIns();
+  renderNext(); renderTl(); renderAllTasks(); renderIns(); renderAsIn();
   if (NATIVE) syncBubble();
   if (use3D) { Ring3D.update(ringData()); burst3D.splice(0).forEach(id => Ring3D.burst(id)); }
 }
@@ -1362,6 +1422,7 @@ function openDetail(id, sub){
     <svg class="ring-pct" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/>
       <circle cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 27 27)" style="filter:drop-shadow(0 0 4px ${col})"/>
       <text x="27" y="31" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-size="12">${Math.round(p * 100)}%</text></svg></div>
+    ${t.assistOf ? `<div class="asfrom">🤝 ${esc(t.assistFrom || '')} 请你协助「${esc(t.assistTask || '')}」· 每勾完一步，对方那边会自动更新进度</div>` : ''}
     <dl class="segs" style="--c:${col}">
       <dt style="color:${SEG.time.col}">时间节点</dt><dd><span>${fmtWhen(t.due)}</span>${t.repeat ? `<b style="color:var(--cyan)"> ↻ ${repeatText(t.repeat)} · 完成自动生成下一期</b>` : ''}</dd>
       <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
@@ -1370,8 +1431,9 @@ function openDetail(id, sub){
       ${isDone(t) ? '' : `<dt style="color:${SEG.place.col}">到这附近</dt><dd id="geoRow">${t.geo ? `<span>📍 已设 · ${esc(t.geo.src || '')} · 进半径 ${(t.geo.radius || 300) / 1000 || 0.3} 公里提醒</span> <button class="btn" data-geoclear="${t.id}" style="color:var(--dim)">取消</button>` : `<button class="btn" data-geo="${t.id}" style="color:var(--cyan)">📍 到这附近提醒我</button>`}</dd>`}</dl>
     ${subsOf(t)[0] ? `<div class="subov" style="--c:${col}"><div class="fl">SUBTASKS · ${subsOf(t).length} 个子任务</div>${subInfo(t).map((u, k) => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-jump="${k}"><b>${k + 1}. ${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}</div>` : ''}
     <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
-      <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}</small></div>
+      <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}${s.assist ? `<span class="aschip ${s.assist.status}">🤝 ${esc(s.assist.toName)} · ${AS_ZH[s.assist.status] || ''}</span>` : ''}</small></div>
       <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
+    ${assistBox(t)}
     <div class="dacts"><button class="btn" data-resplit="${t.id}">AI 重新拆解</button><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
     <div class="dacts" style="margin-top:0"><button class="btn" data-addinfo="${t.id}" style="color:var(--cyan)">＋ 补充情况</button></div>
     <div id="supWrap"></div>
@@ -1392,6 +1454,8 @@ $('#mask').onclick = () => { closeSheet(); selId = null; if (use3D) Ring3D.updat
 document.addEventListener('click', e => {
   const d = e.target.closest('[data-done]');
   if (d) { e.stopPropagation(); const [id, i] = d.dataset.done.split(':'); toggleStep(id, +i); if (d.dataset.keep) openDetail(id); return; }
+  const ag = e.target.closest('[data-assign]'); if (ag) { e.stopPropagation(); const [id, k] = ag.dataset.assign.split('|'); openAssign(id, k === '' ? null : +k); return; }
+  const aa = e.target.closest('[data-asact]'); if (aa) { e.stopPropagation(); assistAct(aa.dataset.asid, aa.dataset.asact, aa); return; }
   const o = e.target.closest('[data-open]'); if (o) { openDetail(o.dataset.open, o.dataset.sub); return; }
   const ex = e.target.closest('[data-exp]'); if (ex) { const id = ex.dataset.exp; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderAllTasks(); return; }
   const sh = e.target.closest('[data-subt]'); if (sh) { sh.parentElement.classList.toggle('open'); return; }
@@ -2056,6 +2120,8 @@ async function lgSubmit(){
     if (!tasks.length) seed();                // 新账号给一份示例，先看看长什么样
     renderAcct(); renderAll();
     flash('欢迎，' + j.user.name + '。数据已存到你的账号里');
+    loadAssists();
+    if (!j.user.realName) setTimeout(() => openProfile(lgMode === 'login' ? '补一下个人信息：别人派协助任务时按姓名找你' : '注册成功！填一下姓名和手机号，别人才能派协助任务给你'), 600);
   } catch(e) {
     lgHint(String(e.message || e), 'err');
   } finally { lgBusy = false; $('#lgGo').disabled = false; }
@@ -2100,6 +2166,7 @@ async function pullCloud(force){
     store.set(taskKey(), tasks);
     if (changed) { save(); if (NATIVE) scheduleNative(); }
     setSyncState('已同步');
+    loadAssists();
     return true;
   } catch(e) {
     setSyncState('离线');
@@ -2158,6 +2225,7 @@ function renderAcct(){
     box.innerHTML = `<div class="acct"><div class="av">${esc(auth.user.name.slice(0, 1).toUpperCase())}</div>
       <div class="an"><b>${esc(auth.user.name)}</b><small>ID ${esc(auth.user.id)} · 云端独立存储</small></div>
       <span class="syncstate" id="syncState">已同步</span></div>
+      ${profRow()}
       <div class="cap-row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="btnSwitchAcct">切换账号</button><button class="btn" id="btnLogout">退出登录</button>
       <span class="cap-hint">切换账号后，这台手机上会显示新账号的任务</span></div>`;
     hint.textContent = '登录中：数据按账号独立存云端，换设备登录同一账号数据还在';
@@ -2168,6 +2236,199 @@ function renderAcct(){
     hint.textContent = '未登录：数据只存在这台手机上，别人看不到。登录后可云端同步';
   }
 }
+
+/* ================= 11b. 个人信息 + 协助任务 ================= */
+const AS_ZH = {pending: '等对方回复', accepted: '对方已接受', rejected: '对方拒绝了', done: '对方已完成', cancelled: '已撤回'};
+var assists = {in: [], out: []}, asBusy = false;   // var：初始化前 renderAll 也能安全读到 undefined
+const meName = () => auth ? (auth.user.realName || auth.user.name) : '';
+async function api(path, method, body){
+  const r = await fetch(server() + path, {method: method || 'GET', headers: apiHeaders(), body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('登录过期了，重新登录一下');
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+/* 设置页：个人信息一行 */
+function profRow(){
+  const u = auth && auth.user; if (!u) return '';
+  return u.realName
+    ? `<div class="profrow"><div class="sp">${esc(u.realName)}<small>${esc(u.phone ? u.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : '')} · 别人按这个姓名派协助给你</small></div><button class="btn" data-prof="1">修改</button></div>`
+    : `<div class="profrow need"><div class="sp">还没填个人信息<small>填好姓名和手机号，才能派协助、收协助</small></div><button class="btn pri" data-prof="1">去填写</button></div>`;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-prof]')) openProfile(); });
+function openProfile(tip){
+  if (!isCloud()) { flash('先登录账号'); return; }
+  const u = auth.user;
+  $('#pfName').value = u.realName || ''; $('#pfPhone').value = u.phone || '';
+  $('#pfHint').textContent = tip || ''; $('#pfHint').className = 'lghint' + (tip ? ' ok' : '');
+  openSheet('#sProf');
+  if (!u.realName) setTimeout(() => $('#pfName').focus(), 300);
+}
+/* 姓名框：空格直接吃掉并提示；手机号框：只留数字 */
+$('#pfName').addEventListener('input', e => { const v = e.target.value, n = v.replace(/\s/g, ''); if (n !== v) { e.target.value = n; $('#pfHint').textContent = '姓名不能有空格，已自动去掉'; $('#pfHint').className = 'lghint err'; } });
+$('#pfPhone').addEventListener('input', e => { const v = e.target.value, n = v.replace(/\D/g, '').slice(0, 11); if (n !== v) e.target.value = n; });
+$('#agTo').addEventListener('input', e => { const v = e.target.value, n = v.replace(/\s/g, ''); if (n !== v) e.target.value = n; });
+$('#pfSave').onclick = async () => {
+  const realName = $('#pfName').value, phone = $('#pfPhone').value, hint = (t, c) => { $('#pfHint').textContent = t; $('#pfHint').className = 'lghint ' + (c || ''); };
+  if (!realName) return hint('先填姓名', 'err');
+  if (/\s/.test(realName)) return hint('姓名不能有空格', 'err');
+  if (!/^1[3-9]\d{9}$/.test(phone)) return hint('手机号要 11 位，1 开头', 'err');
+  hint('保存中…'); $('#pfSave').disabled = true;
+  try {
+    const j = await api('/api/profile', 'PUT', {realName, phone});
+    auth.user = Object.assign({}, auth.user, j.user); store.set('nexus.auth', auth);
+    closeSheet(); renderAcct(); flash('个人信息已保存：' + j.user.realName);
+  } catch (e) { hint(e.message || String(e), 'err'); }
+  finally { $('#pfSave').disabled = false; }
+};
+
+/* 协助列表：首页卡片 + 状态变化提示 */
+async function loadAssists(){
+  if (!isCloud() || asBusy) return;
+  asBusy = true;
+  try {
+    const j = await api('/api/assist');
+    const seenKey = 'nexus.asSeen.' + auth.user.id, seen = store.get(seenKey, {}), first = !Object.keys(seen).length, next = {};
+    let outChanged = false;
+    for (const a of j.in) { next['i' + a.id] = a.status; if (!first && a.status === 'pending' && !seen['i' + a.id]) flash(`🤝 ${a.fromName} 请你协助：${a.sub || a.taskTitle}`); }
+    for (const a of j.out) {
+      next['o' + a.id] = a.status;
+      if (seen['o' + a.id] && seen['o' + a.id] !== a.status) {
+        outChanged = true;
+        if (/accepted|rejected|done/.test(a.status)) flash(`🤝 ${a.toName} ${a.status === 'accepted' ? '接受了' : a.status === 'rejected' ? '拒绝了' : '完成了'}：${a.sub || a.taskTitle}${a.status === 'rejected' && a.reason ? '（' + a.reason + '）' : ''}`);
+      }
+    }
+    store.set(seenKey, next);
+    assists = {in: j.in || [], out: j.out || []};
+    renderAsIn();
+    if (outChanged) { asBusy = false; await pullCloud(); renderAll(); }    // 对方动了：拉一次，步骤上的协助状态跟着变
+    if (openSheetId === '#sDet' && selId) refreshDetail();
+  } catch (e) { console.warn('协助列表', e); }
+  finally { asBusy = false; }
+}
+function refreshDetail(){ const box = $('#asBox'); if (box && selId) { const t = tasks.find(x => x.id === selId); if (t) box.outerHTML = assistBox(t); } }
+/* 首页：别人请我协助、还没回复的 */
+function renderAsIn(){
+  const el = $('#asIn'); if (!el) return;
+  const list = isCloud() && assists ? assists.in.filter(a => a.status === 'pending') : [];
+  el.innerHTML = list.map(a => `<div class="asin" id="asin-${a.id}"><div class="k">ASSIST · 协助请求</div>
+    <h3>${esc(a.fromName)} 请你协助：${esc(a.sub || a.taskTitle)}</h3>
+    <p>来自任务「${esc(a.taskTitle)}」 · ${a.steps.length} 步 · 最晚 ${fmtWhen(Math.max(...a.steps.map(s => s.due)))}</p>
+    <ol>${a.steps.map(s => `<li>${esc(s.t)}<small>${fmtWhen(s.due)}</small></li>`).join('')}</ol>
+    ${a.note ? `<p style="margin-top:6px;color:var(--tx)">留言：${esc(a.note)}</p>` : ''}
+    <div class="acts"><button class="btn" data-asact="reject" data-asid="${a.id}">拒绝</button><button class="btn pri" data-asact="accept" data-asid="${a.id}">接受协助</button></div></div>`).join('');
+}
+/* 详情页：这个任务派出去的协助 + 派人按钮 */
+function assistBox(t){
+  if (!assists || !isCloud() || isDemo(t) || t.assistOf) return '<div id="asBox"></div>';
+  const mine = assists.out.filter(a => a.taskId === t.id && a.status !== 'cancelled');
+  const subs = subsOf(t), grouped = !!subs[0];
+  const rows = mine.map(a => {
+    const n = a.steps.length, d = a.steps.filter(s => s.done).length;
+    const acts = a.status === 'pending' ? `<button class="btn" data-asact="cancel" data-asid="${a.id}">撤回</button>`
+      : a.status === 'rejected' ? `<button class="btn pri" data-asact="reassign" data-asid="${a.id}">改派</button><button class="btn" data-asact="cancel" data-asid="${a.id}">我自己做</button>`
+      : a.status === 'accepted' ? `<button class="btn" data-asact="cancel" data-asid="${a.id}">收回</button>` : '';
+    return `<div class="asrow"><div class="sp"><b>${esc(a.toName)}</b> <span class="aschip ${a.status}">${AS_ZH[a.status]}${a.status === 'accepted' ? ` · ${d}/${n}` : ''}</span>
+      <small>${esc(a.sub || a.steps.map(s => s.t).join('、'))}${a.status === 'rejected' && a.reason ? ' · 理由：' + esc(a.reason) : ''}</small></div>${acts}</div>`;
+  }).join('');
+  const busy = new Set(mine.filter(a => a.status === 'pending' || a.status === 'accepted').map(a => a.key));
+  const btns = grouped
+    ? subs.map((name, k) => busy.has(name) || t.steps.filter(s => (s.sub || '') === name).every(s => s.done) ? '' : `<button class="btn" data-assign="${t.id}|${k}">🤝 ${esc(name || '其它')}</button>`).join('')
+    : (t.steps.some(s => !s.done && !s.assistId) ? `<button class="btn" data-assign="${t.id}|">🤝 选步骤派人协助</button>` : '');
+  if (!rows && !btns) return '<div id="asBox"></div>';
+  return `<div class="asbox" id="asBox"><div class="fl">ASSIST · 协助</div>${rows}${btns ? `<div class="cap-row" style="flex-wrap:wrap;margin-top:${rows ? 8 : 0}px">${grouped ? '<div class="cap-hint" style="flex-basis:100%">把某个子任务派给别人：</div>' : ''}${btns}</div>` : ''}</div>`;
+}
+/* 派人协助：选步骤 → 填姓名 → 发出 */
+var agCtx = null;
+function openAssign(id, k, preTo){
+  if (!isCloud()) return flash('先登录账号，协助按账号派发');
+  if (!auth.user.realName) return openProfile('先填好你的姓名：对方要知道是谁请他协助');
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  const subs = subsOf(t), sub = k == null ? '' : subs[k] || '';
+  agCtx = {id, sub, grouped: k != null};
+  $('#agSub').textContent = `任务「${t.title}」${sub ? ' › 子任务「' + sub + '」' : ''}`;
+  $('#agSteps').innerHTML = t.steps.map((s, i) => {
+    const inSub = k == null || (s.sub || '') === sub; if (!inSub) return '';
+    const off = s.done || (s.assistId && s.assist && /pending|accepted/.test(s.assist.status));
+    const on = !off && k != null;
+    return `<label class="${off ? 'off' : on ? 'on' : ''}"><input type="checkbox" value="${i}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(s.t)}<small>${fmtWhen(s.due)}${s.done ? ' · 已完成' : off ? ' · 已在协助中' : ''}</small></span></label>`;
+  }).join('');
+  $$('#agSteps input').forEach(c => c.onchange = () => c.parentElement.classList.toggle('on', c.checked));
+  const recent = [...new Set(assists.out.map(a => a.toName))].slice(0, 6);
+  $('#agRecent').innerHTML = recent.map(n => `<button type="button" data-pick="${esc(n)}">${esc(n)}</button>`).join('');
+  $$('#agRecent [data-pick]').forEach(b => b.onclick = () => { $('#agTo').value = b.dataset.pick; });
+  $('#agTo').value = preTo || ''; $('#agNote').value = ''; $('#agHint').textContent = ''; $('#agHint').className = 'lghint';
+  openSheet('#sAssign');
+}
+$('#agGo').onclick = async () => {
+  const hint = (x, c) => { $('#agHint').textContent = x; $('#agHint').className = 'lghint ' + (c || ''); };
+  const t = agCtx && tasks.find(x => x.id === agCtx.id); if (!t) return;
+  const idx = $$('#agSteps input:checked').map(c => +c.value);
+  const to = $('#agTo').value.trim();
+  if (!idx.length) return hint('至少勾一步', 'err');
+  if (!to) return hint('填一下协助人的姓名', 'err');
+  if (to === auth.user.realName) return hint('不能派给自己', 'err');
+  hint('发送中…'); $('#agGo').disabled = true;
+  try {
+    const steps = idx.map(i => t.steps[i]);
+    const key = agCtx.grouped && idx.length === t.steps.filter(s => (s.sub || '') === agCtx.sub && !s.done).length ? agCtx.sub : steps.map(s => s.t).join('|');
+    const j = await api('/api/assist', 'POST', {to, taskId: t.id, taskTitle: t.title, sub: agCtx.sub || (steps.length === 1 ? steps[0].t : ''), key, domain: t.domain,
+      note: $('#agNote').value.trim(), steps: steps.map(s => ({t: s.t, due: s.due}))});
+    const a = j.assist;
+    idx.forEach(i => { t.steps[i].assistId = a.id; t.steps[i].assist = {id: a.id, toName: a.toName, status: a.status, reason: ''}; });
+    assists.out.push(a);
+    save(); closeSheet(); renderAll(); openDetail(t.id);
+    flash(`已派给 ${a.toName}，等对方接受`);
+  } catch (e) { hint(e.message || String(e), 'err'); }
+  finally { $('#agGo').disabled = false; }
+};
+/* 接受 / 拒绝 / 撤回 / 改派 */
+async function assistAct(id, act, btn){
+  const a = assists.in.concat(assists.out).find(x => x.id === id); if (!a) return;
+  if (act === 'reassign') {
+    const t = tasks.find(x => x.id === a.taskId); if (!t) return flash('原任务已经不在了');
+    try { await api('/api/assist/act', 'POST', {id, action: 'cancel'}); } catch (e) {}
+    t.steps.forEach(s => { if (s.assistId === id) { delete s.assistId; delete s.assist; } });
+    a.status = 'cancelled'; save();
+    const k = a.sub ? subsOf(t).indexOf(a.sub) : -1;
+    return openAssign(t.id, k >= 0 ? k : null);
+  }
+  if (act === 'reject') {
+    const card = $('#asin-' + id);
+    if (card && !card.querySelector('input')) {           // 第一次点：展开理由输入框
+      card.querySelector('.acts').insertAdjacentHTML('beforebegin', '<input placeholder="理由（可选），例：这周出差，下周可以">');
+      btn.textContent = '确认拒绝'; card.querySelector('input').focus(); return;
+    }
+  }
+  if (act === 'cancel' && !(await askConfirm(a.status === 'accepted' ? `从 ${a.toName} 那里收回？` : '撤回这条协助？', {text: a.status === 'accepted' ? '对方那边的这条协助任务会被删掉，步骤回到你自己名下。' : '步骤回到你自己名下。', ok: '确定'}))) return;
+  const reason = act === 'reject' ? (($('#asin-' + id) || document).querySelector('input') || {}).value || '' : '';
+  btn.disabled = true;
+  try {
+    const j = await api('/api/assist/act', 'POST', {id, action: act, reason});
+    Object.assign(a, j.assist);
+    if (act === 'accept') {                                // 接受：在自己这里生成一条任务，提醒照常
+      const tid = 'A' + a.id;
+      if (!tasks.some(t => t.id === tid)) {
+        const due = Math.max(...a.steps.map(s => s.due)), last = a.steps.length - 1;
+        tasks.push({id: tid, title: `协助${a.fromName}：${a.sub || a.taskTitle}`, domain: DI[a.domain] != null ? a.domain : 'MISC', people: [a.fromName], place: '', prep: [],
+          due, steps: a.steps.map((s, i) => ({t: s.t, due: s.due, main: i === last, done: false, remind: i === last ? s.due - 36e5 : s.due, notified: false})),
+          raw: `${a.fromName} 请你协助「${a.taskTitle}」${a.note ? '。留言：' + a.note : ''}`, repeat: null, created: Date.now(),
+          assistOf: a.id, assistFrom: a.fromName, assistTask: a.taskTitle});
+        save(); burst(tasks[tasks.length - 1]);
+      }
+      flash(`已接受，任务加到你的列表里了`);
+    } else if (act === 'reject') flash('已拒绝，对方会收到');
+    else if (act === 'cancel') {
+      const t = tasks.find(x => x.id === a.taskId);
+      if (t) t.steps.forEach(s => { if (s.assistId === id) { delete s.assistId; delete s.assist; } });
+      save(); flash('已撤回');
+    }
+    renderAsIn(); renderAll();
+    if (openSheetId === '#sDet' && selId) openDetail(selId);
+  } catch (e) { flash(e.message || String(e)); btn.disabled = false; }
+}
+setInterval(() => { if (isCloud() && document.visibilityState === 'visible') loadAssists(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && isCloud()) loadAssists(); });
 
 /* ================= 12. 设置 ================= */
 const onlyApp = () => flash('这个开关只在手机 App 里有效');

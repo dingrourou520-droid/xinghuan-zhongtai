@@ -566,7 +566,123 @@ async function envRelease(req){
 
 /* ---------- 账号相关接口 ---------- */
 function clientIp(req){ return String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/, ''); }
-function publicUser(u){ return {id: u.id, name: u.username, created: u.created, limit: USER_DAILY_LIMIT}; }
+function publicUser(u){ return {id: u.id, name: u.username, realName: u.realName || '', phone: u.phone || '', created: u.created, limit: USER_DAILY_LIMIT}; }
+
+/* ---------- 个人信息：姓名（全站唯一、不能有空格，派协助时按姓名找人）+ 手机号 ---------- */
+const PNAME_RE = /^[一-龥A-Za-z0-9·._-]{2,20}$/;
+const PHONE_RE = /^1[3-9]\d{9}$/;
+const findByReal = n => USERS.users.find(u => u.realName && u.realName.toLowerCase() === String(n || '').toLowerCase());
+const displayName = u => u.realName || u.username;
+const httpErr = (status, msg) => Object.assign(new Error(msg), {status});
+async function apiProfile(req, u){
+  const b = await readBody(req);
+  const name = String(b.realName == null ? '' : b.realName), phone = String(b.phone == null ? '' : b.phone).replace(/[-\s]/g, '');
+  if (!name) throw httpErr(400, '姓名不能为空');
+  if (/\s/.test(name)) throw httpErr(400, '姓名里不能有空格');
+  if (!PNAME_RE.test(name)) throw httpErr(400, '姓名 2~20 个字，只能用中文、字母、数字或 · . _ -');
+  if (!PHONE_RE.test(phone)) throw httpErr(400, '手机号要 11 位，1 开头');
+  const other = findByReal(name);
+  if (other && other.id !== u.id) throw httpErr(409, `「${name}」已经被别人用了，换一个（比如加上部门或数字）`);
+  const renamed = u.realName && u.realName !== name;
+  u.realName = name; u.phone = phone; USERS_DIRTY = true; saveUsers();
+  if (renamed) {                                         // 改了名：协助记录里的显示名一起改
+    let n = 0; for (const a of ASSISTS) { if (a.from === u.id) { a.fromName = name; n++; } if (a.to === u.id) { a.toName = name; n++; } }
+    if (n) saveAssists();
+  }
+  console.log(`[profile] ${u.username} → ${name}`);
+  return {user: publicUser(u)};
+}
+
+/* ---------- 协助任务：把子任务派给别人，对方接受 / 拒绝；接受后在对方那里生成一条任务，完成进度自动回传 ----------
+   记录：{id, from, fromName, to, toName, taskId, taskTitle, sub, domain, note, steps:[{t,due,done}], status, reason, created, updated}
+   status：pending 等回复 · accepted 已接受 · rejected 已拒绝 · done 已完成 · cancelled 已撤回 */
+const ASSIST_FILE = path.join(DATA_DIR, 'assists.json');
+let ASSISTS = (() => { try { const a = JSON.parse(fs.readFileSync(ASSIST_FILE, 'utf8')); return Array.isArray(a.list) ? a.list : []; } catch (e) { return []; } })();
+function saveAssists(){
+  const tmp = ASSIST_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({list: ASSISTS})); fs.renameSync(tmp, ASSIST_FILE);
+  try { fs.chmodSync(ASSIST_FILE, 0o600); } catch (e) {}
+}
+const ST_ZH = {pending: '等待回复', accepted: '已接受', rejected: '已拒绝', done: '已完成', cancelled: '已撤回'};
+async function apiAssistCreate(req, u){
+  if (!u.realName) throw httpErr(400, '先在「个人信息」里填好姓名，对方才知道是谁请他协助');
+  const b = await readBody(req, 256 * 1024);
+  const toName = String(b.to || '').trim(), to = findByReal(toName);
+  if (!toName) throw httpErr(400, '填一下协助人的姓名');
+  if (!to) throw httpErr(404, `没找到「${toName}」：对方要先注册，并在「个人信息」里填好姓名（要一字不差）`);
+  if (to.id === u.id) throw httpErr(400, '不能派给自己');
+  const steps = (Array.isArray(b.steps) ? b.steps : []).slice(0, 40).map(s => ({t: String(s.t || '').slice(0, 200), due: +s.due || Date.now() + 864e5, done: false}));
+  if (!steps.length) throw httpErr(400, '没有要协助的步骤');
+  const taskId = String(b.taskId || '').slice(0, 64), sub = String(b.sub || '').slice(0, 200), key = String(b.key || sub).slice(0, 300);
+  const dup = ASSISTS.find(a => a.from === u.id && a.taskId === taskId && a.key === key && (a.status === 'pending' || a.status === 'accepted'));
+  if (dup) throw httpErr(409, `这一项已经派给 ${dup.toName} 了（${ST_ZH[dup.status]}）`);
+  const now = Date.now();
+  const a = {id: 'as' + crypto.randomBytes(6).toString('hex'), from: u.id, fromName: displayName(u), to: to.id, toName: displayName(to),
+    taskId, key, taskTitle: String(b.taskTitle || '').slice(0, 200), sub, domain: String(b.domain || 'MISC').slice(0, 16),
+    note: String(b.note || '').slice(0, 500), steps, status: 'pending', reason: '', created: now, updated: now};
+  ASSISTS.push(a); saveAssists();
+  console.log(`[assist] ${a.fromName} → ${a.toName} · ${a.sub || a.taskTitle}`);
+  return {assist: a};
+}
+async function apiAssistAct(req, u){
+  const b = await readBody(req);
+  const a = ASSISTS.find(x => x.id === String(b.id || ''));
+  if (!a || (a.to !== u.id && a.from !== u.id)) throw httpErr(404, '这条协助已经不存在了');
+  const act = String(b.action || '');
+  if (act === 'accept' || act === 'reject') {
+    if (a.to !== u.id) throw httpErr(403, '只有被请求的人能回复');
+    if (a.status !== 'pending') throw httpErr(409, `这条协助${ST_ZH[a.status]}，不能再回复`);
+    a.status = act === 'accept' ? 'accepted' : 'rejected'; a.reason = String(b.reason || '').slice(0, 200);
+  } else if (act === 'cancel') {
+    if (a.from !== u.id) throw httpErr(403, '只有发起人能撤回');
+    if (a.status === 'done') throw httpErr(409, '对方已经做完了，不用撤回');
+    a.status = 'cancelled';
+  } else throw httpErr(400, '不认识的操作');
+  a.updated = Date.now(); saveAssists();
+  console.log(`[assist] ${a.id} ${act} by ${displayName(u)}`);
+  return {assist: a};
+}
+function apiAssistList(u){
+  const old = Date.now() - 30 * 864e5, keep = a => a.status === 'pending' || a.status === 'accepted' || a.updated > old;
+  return {in: ASSISTS.filter(a => a.to === u.id && keep(a)), out: ASSISTS.filter(a => a.from === u.id && keep(a))};
+}
+/* 协助人上传任务时：他那条协助任务的勾选情况回写到协助记录（全部勾完 = 已完成） */
+function syncAssistProgress(u, tasks){
+  let dirty = false;
+  for (const t of tasks) {
+    if (!t || !t.assistOf) continue;
+    const a = ASSISTS.find(x => x.id === t.assistOf && x.to === u.id && (x.status === 'accepted' || x.status === 'done'));
+    if (!a) continue;
+    const st = Array.isArray(t.steps) ? t.steps : [];
+    a.steps.forEach((s, k) => { const d = !!(st[k] && st[k].done); if (s.done !== d) { s.done = d; dirty = true; a.updated = Date.now(); } });
+    const all = a.steps.every(s => s.done), want = all ? 'done' : 'accepted';
+    if (a.status !== want) { a.status = want; a.updated = Date.now(); dirty = true; }
+  }
+  if (dirty) saveAssists();
+}
+/* 下发任务时叠上协助状态：发起人那边的步骤显示「谁在协助、进度」；被撤回的协助任务从协助人那边删掉 */
+function overlayAssists(u, d){
+  const mine = new Map(ASSISTS.filter(a => a.from === u.id).map(a => [a.id, a]));
+  for (const t of d.tasks) {
+    if (!t || !Array.isArray(t.steps)) continue;
+    const seen = {}; let touched = false;
+    for (const s of t.steps) {
+      const a = s && s.assistId && mine.get(s.assistId); if (!a) continue;
+      if (a.status === 'cancelled') { delete s.assistId; delete s.assist; continue; }
+      const k = seen[a.id] = (seen[a.id] || 0) + 1;
+      s.assist = {id: a.id, toName: a.toName, status: a.status, reason: a.reason || ''};
+      if (a.steps[k - 1] && a.steps[k - 1].done) s.done = true;
+      touched = true;
+    }
+    if (touched && t.steps.every(s => s.done) && !t.doneAt) t.doneAt = Date.now();
+  }
+  for (const t of d.tasks) {
+    if (!t || !t.assistOf) continue;
+    const a = ASSISTS.find(x => x.id === t.assistOf);
+    if (!a || a.status === 'cancelled') d.deleted.push(t.id);
+  }
+  return d;
+}
 
 async function apiRegister(req){
   const b = await readBody(req);
@@ -744,7 +860,7 @@ http.createServer(async (req, res) => {
   if (url === '/api/data' && req.method === 'GET') {
     const u = authOf(req);
     if (!u) return send(res, 401, {error: '没登录或登录已过期'});
-    const d = readUserData(u);
+    const d = overlayAssists(u, readUserData(u));
     return send(res, 200, {tasks: d.tasks, deleted: d.deleted, updated: d.updated});
   }
   if (url === '/api/data' && req.method === 'PUT') {
@@ -756,7 +872,21 @@ http.createServer(async (req, res) => {
       const deleted = Array.isArray(b.deleted) ? b.deleted.slice(0, 5000) : [];
       if (tasks.length > MAX_TASKS) throw Object.assign(new Error(`任务太多（上限 ${MAX_TASKS} 条）`), {status: 400});
       const d = writeUserData(u, tasks, deleted);
+      try { syncAssistProgress(u, tasks); } catch (e) { console.warn('[assist] 同步进度失败：' + e.message); }
       return send(res, 200, {ok: true, count: d.tasks.length, updated: d.updated});
+    } catch (e) { return send(res, e.status || 500, {error: e.message}); }
+  }
+  /* ---- 个人信息 / 协助任务 ---- */
+  if (url === '/api/profile' || url.startsWith('/api/assist')) {
+    const u = authOf(req);
+    if (!u) return send(res, 401, {error: '没登录或登录已过期'});
+    try {
+      if (url === '/api/profile' && req.method === 'GET') return send(res, 200, {user: publicUser(u)});
+      if (url === '/api/profile' && req.method === 'PUT') return send(res, 200, await apiProfile(req, u));
+      if (url === '/api/assist' && req.method === 'GET') return send(res, 200, apiAssistList(u));
+      if (url === '/api/assist' && req.method === 'POST') return send(res, 200, await apiAssistCreate(req, u));
+      if (url === '/api/assist/act' && req.method === 'POST') return send(res, 200, await apiAssistAct(req, u));
+      return send(res, 404, {error: 'not found'});
     } catch (e) { return send(res, e.status || 500, {error: e.message}); }
   }
   if (url === '/api/health') {

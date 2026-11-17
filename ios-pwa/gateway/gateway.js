@@ -139,6 +139,18 @@ async function tick(){
           body: `${s.main ? '截止 ' : ''}${fmt(s.due)} · ${t.title}${t.place ? ' · ' + t.place : ''}`, tag: key, taskId: t.id};
         for (const ep of eps) if (subs[ep] && await push(subs[ep].sub, msg) === 'gone') { delete subs[ep]; subsDirty = true; }
       }
+      /* 协助任务：别人请我协助 / 我派出去的被接受、拒绝、完成，也推到通知栏（只推 1 天内的变化） */
+      let as = null; try { as = await upstream('/api/assist', {headers: authH(token), timeout: 15000}); } catch (e) {}
+      const evs = !as ? [] : [
+        ...(as.in || []).filter(a => a.status === 'pending').map(a => ({key: `as:i:${a.id}`, at: a.created, title: `🤝 ${a.fromName} 请你协助`, body: `${a.sub || a.taskTitle} · ${a.steps.length} 步 · 打开星环接受或拒绝`, taskId: ''})),
+        ...(as.out || []).filter(a => /accepted|rejected|done/.test(a.status)).map(a => ({key: `as:o:${a.id}:${a.status}`, at: a.updated,
+          title: `🤝 ${a.toName} ${a.status === 'accepted' ? '接受了协助' : a.status === 'rejected' ? '拒绝了协助' : '完成了协助'}`,
+          body: `${a.sub || a.taskTitle}${a.status === 'rejected' && a.reason ? ' · 理由：' + a.reason : ''}`, taskId: a.taskId}))];
+      for (const ev of evs) {
+        if (sent[ev.key] || !(ev.at > now - 864e5)) continue;
+        sent[ev.key] = now; dirty = true;
+        for (const ep of eps) if (subs[ep] && await push(subs[ep].sub, {title: ev.title, body: ev.body, tag: ev.key, taskId: ev.taskId}) === 'gone') { delete subs[ep]; subsDirty = true; }
+      }
     }
     for (const k of Object.keys(sent)) if (sent[k] < now - 3 * 864e5) { delete sent[k]; dirty = true; }   // 只留 3 天的发送记录
     if (dirty) writeJSON('sent.json', sent);
