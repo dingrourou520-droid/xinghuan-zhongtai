@@ -19,6 +19,8 @@ const GLM_URL = env.GLM_URL || 'https://open.bigmodel.cn/api/paas/v4/chat/comple
 const APP_TOKEN = env.APP_TOKEN || '';                  // 设了就要求 App 带 X-App-Token，防止别人蹭你的额度
 const AMAP_KEY = env.AMAP_KEY || '';                    // 高德 Web 服务 Key（可选）：地点提醒的地名转经纬度。没有就只支持到现场取当前位置
 const AMAP_SECRET = env.AMAP_SECRET || '';              // 高德私钥（可选）：Key 开了「数字签名」就必须配，服务端自动加签
+const AMAP_JS_KEY = env.AMAP_JS_KEY || '';              // 高德 Web端(JS API) Key（可选）：给前端画「点地图选地点」的地图用
+const AMAP_JS_CODE = env.AMAP_JS_CODE || '';            // JS API 安全密钥（配合 JS Key，网页端公开属正常设计）
 
 /* ---------- 多用户：账号、令牌、按用户隔离的数据 ---------- */
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
@@ -542,7 +544,7 @@ async function serverRelease(req){
 
 /* ---------- 远程改 .env：电脑端 PUT {"AMAP_KEY":"..."}（只收白名单键）→ 备份 → 合并写入 → 重启生效 ----------
    以后换高德 Key、调限额都不用登录服务器：node deploy/set-env.js AMAP_KEY=xxx AMAP_SECRET=yyy */
-const ENV_KEYS = ['AMAP_KEY', 'AMAP_SECRET'];
+const ENV_KEYS = ['AMAP_KEY', 'AMAP_SECRET', 'AMAP_JS_KEY', 'AMAP_JS_CODE'];
 async function envRelease(req){
   if (!RELEASE_TOKEN || req.headers['x-release-token'] !== RELEASE_TOKEN) throw Object.assign(new Error('发布口令不对'), {status: 401});
   const b = await readBody(req);
@@ -920,6 +922,57 @@ http.createServer(async (req, res) => {
       if (!Number(lat) || !Number(lng)) return send(res, 200, {found: false, configured: true});
       return send(res, 200, {found: true, configured: true, lat: +lat, lng: +lng, level: j.geocodes[0].level || ''});
     } catch (e) { return send(res, 502, {error: '高德查询失败：' + e.message, configured: true}); }
+  }
+  /* 前端「点地图选地点」用的 JS API 配置（Web端 Key + 安全密钥，网页端公开属正常设计；没配就纯搜索+定位） */
+  if (url === '/api/geo/config' && req.method === 'GET') {
+    return send(res, 200, {jsKey: AMAP_JS_KEY, jsCode: AMAP_JS_CODE});
+  }
+  /* 地点联想搜索：输入「东门」「星巴克」→ 候选列表（给地点选择器的搜索框用）；带 lat/lng 时优先当前位置附近 */
+  if (url === '/api/geo/search' && req.method === 'GET') {
+    const u = authOf(req);
+    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
+    const q = new URLSearchParams(qs || '');
+    const kw = String(q.get('kw') || '').trim().slice(0, 60);
+    if (!kw) return send(res, 200, {tips: []});
+    if (!AMAP_KEY) return send(res, 200, {tips: [], configured: false});
+    try {
+      const params = {key: AMAP_KEY, keywords: kw};
+      const lat = +q.get('lat'), lng = +q.get('lng');
+      if (Number.isFinite(lat) && Number.isFinite(lng)) params.location = `${lng.toFixed(6)},${lat.toFixed(6)}`;
+      if (AMAP_SECRET) params.sig = crypto.createHash('md5')
+        .update(Object.keys(params).sort().map(k => k + '=' + params[k]).join('&') + AMAP_SECRET).digest('hex');
+      const r = await fetch('https://restapi.amap.com/v3/assistant/inputtips?' +
+        Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'), {signal: AbortSignal.timeout(8000)});
+      const j = await r.json();
+      const flat = v => Array.isArray(v) ? v.filter(Boolean).join('') : String(v || '');
+      const tips = (j.tips || []).map(tp => {
+        const [lng, lat] = String(tp.location || '').split(',');
+        if (!Number(lat) || !Number(lng)) return null;
+        return {name: flat(tp.name), ad: (flat(tp.district) + ' ' + flat(tp.address)).trim(), lat: +lat, lng: +lng};
+      }).filter(Boolean).slice(0, 12);
+      return send(res, 200, {tips, configured: true});
+    } catch (e) { return send(res, 200, {tips: [], error: e.message}); }
+  }
+  /* 逆地理：地图上点了一个点 → 这地方叫什么（设围栏时显示人话） */
+  if (url === '/api/geo/regeo' && req.method === 'GET') {
+    const u = authOf(req);
+    if (APP_TOKEN && req.headers['x-app-token'] !== APP_TOKEN && !u) return send(res, 401, {error: '口令不对'});
+    const q = new URLSearchParams(qs || '');
+    const lat = +q.get('lat'), lng = +q.get('lng');
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return send(res, 400, {error: '坐标不对'});
+    if (!AMAP_KEY) return send(res, 200, {name: `地图选点 ${lng.toFixed(5)},${lat.toFixed(5)}`, configured: false});
+    try {
+      const params = {key: AMAP_KEY, location: `${lng.toFixed(6)},${lat.toFixed(6)}`, extensions: 'base'};
+      if (AMAP_SECRET) params.sig = crypto.createHash('md5')
+        .update(Object.keys(params).sort().map(k => k + '=' + params[k]).join('&') + AMAP_SECRET).digest('hex');
+      const r = await fetch('https://restapi.amap.com/v3/geocode/regeo?' +
+        Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'), {signal: AbortSignal.timeout(8000)});
+      const j = await r.json();
+      const rd = j.regeocode || {};
+      const pois = rd.pois || [];
+      const name = pois.length ? pois[0].name : (rd.formatted_address || '').replace(/^(.*?省)?(.*?市)?/, m => '') || '地图选点';
+      return send(res, 200, {name: String(name).slice(0, 40), ad: String(rd.formatted_address || '').slice(0, 80), configured: true});
+    } catch (e) { return send(res, 200, {name: `地图选点 ${lng.toFixed(5)},${lat.toFixed(5)}`, error: e.message}); }
   }
   if (url === '/api/asr' && req.method === 'POST') {
     const u = authOf(req);

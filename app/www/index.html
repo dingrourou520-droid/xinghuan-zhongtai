@@ -266,7 +266,25 @@ textarea:focus{border-color:var(--cyan)}
 .wstep .wb small{font:11px var(--mono);color:var(--dim)}
 .wstep .wb small.late{color:var(--red)}
 .dacts{display:flex;gap:8px;margin-top:6px}
-.dacts .btn{flex:1}
+.dacts .btn{flex:1;white-space:nowrap;overflow:hidden}
+
+/* 地点选择器 */
+#geoKw{width:100%}
+.gtip{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border:1px solid var(--line2);border-radius:var(--r-sm);background:rgba(255,255,255,.03)}
+.gtip:active{background:rgba(69,230,245,.12)}
+.gtip b{font-size:14px;font-weight:600}
+.gtip small{display:block;font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gtip .gl{flex:none;color:var(--cyan);font:600 12px var(--mono)}
+#geoMap{height:230px;margin-top:10px;border:1px solid var(--line2);border-radius:var(--r);position:relative;overflow:hidden;background:rgba(0,0,0,.35)}
+#geoMap .moff{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;font-size:12px;color:var(--dim);line-height:1.7}
+#geoSel{margin-top:10px;padding:10px 12px;border:1px solid rgba(69,230,245,.4);border-radius:var(--r-sm);background:rgba(69,230,245,.07)}
+#geoSel:empty{display:none}
+#geoSel b{color:var(--cyan);font-size:14px}
+#geoSel small{display:block;color:var(--dim);font-size:11px;margin-top:2px}
+.gr{display:flex;align-items:center;gap:6px;margin-top:8px}
+.gr span{font-size:11px;color:var(--dim);margin-right:2px}
+.gr button{height:26px;padding:0 10px;font-size:11px;flex:none;border-radius:13px}
+.gr button.on{border-color:var(--cyan);color:var(--cyan);background:rgba(69,230,245,.12)}
 .quote{margin-top:12px;font-size:12px;color:var(--dim);border-left:2px solid var(--line2);padding:4px 10px;line-height:1.6}
 
 /* 一键更新 */
@@ -633,6 +651,19 @@ textarea:focus,.field input:focus{border-color:color-mix(in srgb,var(--cyan) 60%
 
 <!-- 详情 -->
 <div class="sheet" id="sDet"><div class="grab"></div><div id="detBody"></div></div>
+
+<!-- 地点选择：搜 / 点地图 / 当前位置 -->
+<div class="sheet" id="sGeo">
+  <div class="grab"></div>
+  <h2>到这附近提醒我</h2>
+  <div class="sub">搜索地点、点地图任意一点，或用当前位置</div>
+  <div class="field"><input id="geoKw" placeholder="搜索：东门 · 万达广场 · 天安门…" autocomplete="off" spellcheck="false"></div>
+  <div id="geoTips"></div>
+  <div id="geoMap"></div>
+  <div class="cap-row"><button class="btn" id="geoHere">⌖ 用当前位置</button><span class="cap-hint" id="geoHint">进了半径圈，手机在口袋里也会弹提醒</span></div>
+  <div id="geoSel"></div>
+  <button class="submit" id="geoGo" disabled>设提醒</button>
+</div>
 
 <!-- 设置 -->
 <div class="sheet" id="sSet">
@@ -1403,14 +1434,14 @@ function openDetail(id, sub){
       <dt style="color:${SEG.people.col}">关联人员</dt><dd>${t.people.length ? t.people.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.place.col}">地点</dt><dd>${t.place ? `<span>${esc(t.place)}</span>` : '<span class="none">—</span>'}</dd>
       <dt style="color:${SEG.prep.col}">任务准备</dt><dd>${t.prep.length ? t.prep.map(x => `<span>${esc(x)}</span>`).join('') : '<span class="none">—</span>'}</dd>
-      ${isDone(t) ? '' : `<dt style="color:${SEG.place.col}">到这附近</dt><dd id="geoRow">${t.geo ? `<span>📍 已设 · ${esc(t.geo.src || '')} · 进半径 ${(t.geo.radius || 300) / 1000 || 0.3} 公里提醒</span> <button class="btn" data-geoclear="${t.id}" style="color:var(--dim)">取消</button>` : `<button class="btn" data-geo="${t.id}" style="color:var(--cyan)">📍 到这附近提醒我</button>`}</dd>`}</dl>
+      ${isDone(t) ? '' : `<dt style="color:${SEG.place.col}">到这附近</dt><dd id="geoRow">${t.geo ? `<span>⌖ 已设 · ${esc(t.geo.name || t.geo.src || '')} · 进半径 ${(t.geo.radius || 300) < 1000 ? (t.geo.radius || 300) + ' 米' : ((t.geo.radius || 300) / 1000) + ' 公里'}提醒</span> <button class="btn" data-geoclear="${t.id}" style="color:var(--dim)">取消</button>` : `<button class="btn" data-geo="${t.id}" style="color:var(--cyan)">⌖ 到这附近提醒我</button>`}</dd>`}</dl>
     ${subsOf(t)[0] ? `<div class="subov" style="--c:${col}"><div class="fl">SUBTASKS · ${subsOf(t).length} 个子任务</div>${subInfo(t).map((u, k) => `<div class="subrow${u.done === u.n ? ' all' : ''}" data-jump="${k}"><b>${k + 1}. ${esc(u.name)}</b><span>${u.done}/${u.n}</span><small>${u.next ? `下一步：${esc(u.next.t)} · ${fmtWhen(u.next.due)}` : '已完成'}</small></div>`).join('')}</div>` : ''}
     <div class="wf" style="--c:${col}">${groupSteps(t, (s, i, n) => `<div class="wstep${s.done ? ' done' : ''}${i === cur ? ' cur' : ''}">
       <div class="nd">${s.done ? '✓' : n}</div><div class="wb"><b>${esc(s.t)}</b><small class="${!s.done && s.due < nowTs ? 'late' : ''}">${fmtWhen(s.due)}${s.main ? ' · 截止前 1 小时提醒' : ''}${s.assist ? `<span class="aschip ${s.assist.status}">🤝 ${esc(s.assist.toName)} · ${AS_ZH[s.assist.status] || ''}</span>` : ''}</small></div>
       <button class="chk${s.done ? ' on' : ''}" data-done="${t.id}:${i}" data-keep="1" aria-label="切换完成">${CHECK}</button></div>`, name => name === (sub != null ? sub : cur >= 0 ? t.steps[cur].sub || '' : null))}</div>
     ${assistBox(t)}
-    <div class="dacts"><button class="btn" data-resplit="${t.id}">AI 重新拆解</button><button class="btn" data-snooze="${t.id}">整体延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删除</button></div>
-    <div class="dacts" style="margin-top:0"><button class="btn" data-addinfo="${t.id}" style="color:var(--cyan)">＋ 补充情况</button></div>
+    <div class="dacts"><button class="btn" data-resplit="${t.id}" style="color:var(--cyan)">↻ AI 重新拆解</button><button class="btn" data-addinfo="${t.id}" style="color:var(--cyan)">＋ 补充情况</button></div>
+    <div class="dacts" style="margin-top:8px"><button class="btn" data-snooze="${t.id}">延后 1 天</button><button class="btn" data-del="${t.id}" style="color:var(--red)">删 除</button></div>
     <div id="supWrap"></div>
     <div class="quote">原话：${esc(t.raw || '')}</div>`;
   openSheet('#sDet');
@@ -1440,7 +1471,7 @@ document.addEventListener('click', e => {
   const jp = e.target.closest('[data-jump]'); if (jp) { const g = $('#detBody .subg')[+jp.dataset.jump]; if (g) { g.classList.add('open'); g.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
   const rs = e.target.closest('[data-resplit]'); if (rs) { resplit(rs.dataset.resplit); return; }
   const ai = e.target.closest('[data-addinfo]'); if (ai) { renderSup(ai.dataset.addinfo); return; }
-  const gg = e.target.closest('[data-geo]'); if (gg) { addGeoReminder(gg.dataset.geo); return; }
+  const gg = e.target.closest('[data-geo]'); if (gg) { openGeoPicker(gg.dataset.geo); return; }
   const gn = e.target.closest('[data-geoclear]'); if (gn) { clearGeoReminder(gn.dataset.geoclear); return; }
   const sz = e.target.closest('[data-snooze]'); if (sz) { const t = tasks.find(x => x.id === sz.dataset.snooze); t.due += DAY; t.steps.forEach(s => { if (!s.done) { s.due += DAY; s.remind += DAY; s.notified = false; } }); save(); renderAll(); openDetail(t.id); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { const id = dl.dataset.del, t = tasks.find(x => x.id === id); askConfirm('删除这个任务？', {text: t ? `「${t.title}」及其全部步骤和提醒都会删除，无法恢复。` : '', ok: '确认删除', danger: true}).then(y => { if (!y) return; if (NATIVE && P.GeoNote) P.GeoNote.clear({taskId: id}).catch(() => {}); markDeleted([id]); tasks = tasks.filter(x => x.id !== id); save(); closeSheet(); renderAll(); }); return; }
@@ -1802,32 +1833,136 @@ function buildBrief(){
   const top3 = todays.slice(0, 3).map(x => `${x.s.main ? '★' : '·'} ${x.s.t.slice(0, 18)}（${fmtWhen(x.s.due)}）`).join('；');
   return `今天 ${todays.length} 个节点${late.length ? `，${late.length} 件已逾期` : ''}。${top3 ? '重点：' + top3 : '没有硬性安排，可以推进积压的事'}`;
 }
-/* 地点提醒：优先用服务端地名定位（配了高德 Key），不行就取手机当前 GPS；进范围原生弹底部卡片 */
-async function addGeoReminder(id){
+/* ================= 地点选择器：搜索联想 + 点地图 + 当前位置 =================
+   像用高德一样：输入关键字出候选列表；地图上点任意一点（服务端逆地理换算成地名）；或人就在现场取 GPS。
+   选定 + 半径 → 原生 GeoNote 设围栏，进圈弹提醒。地名直转经纬度的旧逻辑保留在「任务地点」预填里。 */
+let geoTask = null, geoPick = null, geoR = 300, geoKwT = null, amapMap = null, amapLoad = null, geoNear = null;
+
+function openGeoPicker(id){
   const t = tasks.find(x => x.id === id); if (!t) return;
   if (!NATIVE || !P.GeoNote) return flash('地点提醒需要安装版 App（浏览器里没有定位服务）');
-  flash('正在定位…');
-  try {
-    let geo = null;
-    if (t.place) {                                          /* 先试 AI 拆出的地名 → 经纬度（服务端要有高德 Key） */
-      try {
-        const r = await fetch(server() + '/api/geo?place=' + encodeURIComponent(t.place), {headers: apiHeaders(), signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined});
-        const j = await r.json();
-        if (j && j.found) geo = {lat: j.lat, lng: j.lng, src: '地名:' + t.place};
-      } catch(e) {}
-    }
-    if (!geo) {                                             /* 退回当前 GPS：人就在现场时用 */
-      const l = await P.GeoNote.fix({timeout: 15000});
-      if (l && l.lat) geo = {lat: l.lat, lng: l.lng, src: '当前位置'};
-      else return flash('没拿到定位：检查 App 的位置权限（设为「始终允许」最准），或到现场再设');
-    }
-    await P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: geo.lat, lng: geo.lng, radius: 300});
-    t.geo = {lat: geo.lat, lng: geo.lng, src: geo.src, radius: 300};
-    save();
-    openDetail(t.id);
-    flash(`已设：到「${t.place || t.title}」附近会弹提醒（${geo.src}）`);
-  } catch(e) { flash('设置失败：' + (e.message || e)); }
+  geoTask = id; geoR = (t.geo && t.geo.radius) || 300;
+  $('#geoTips').innerHTML = ''; $('#geoSel').innerHTML = '';
+  geoPick = null;
+  if (t.geo) pickGeo({name: t.geo.name || t.geo.src, ad: '', lat: t.geo.lat, lng: t.geo.lng, src: t.geo.src});   // 已设过：带进来可改
+  $('#geoKw').value = t.place || '';
+  openSheet('#sGeo');
+  hereGeo().then(g => { geoNear = g; }).catch(() => {});   /* 后台拿定位：搜索联想优先附近结果（拿不到也不影响） */
+  if (t.place) geoSearch(t.place);                    /* 任务自带地点：先把联想亮出来 */
+  loadAmap();
 }
+/* 搜索联想：300ms 防抖 → 服务端高德 inputtips */
+function geoSearch(kw){
+  clearTimeout(geoKwT);
+  if (!kw || !kw.trim()) { $('#geoTips').innerHTML = ''; return; }
+  geoKwT = setTimeout(async () => {
+    try {
+      let url = server() + '/api/geo/search?kw=' + encodeURIComponent(kw.trim());
+      if (geoNear) url += '&lat=' + geoNear.lat + '&lng=' + geoNear.lng;
+      const r = await fetch(url, {headers: apiHeaders(), signal: AbortSignal.timeout(8000)});
+      const j = await r.json();
+      const tips = (j && j.tips) || [];
+      $('#geoTips').innerHTML = tips.length ? tips.map((tp, i) =>
+        `<div class="gtip" data-gtip="${i}"><b>${esc(tp.name)}</b><small>${esc(tp.ad)}</small><span class="gl">${tp.lng.toFixed(4)},${tp.lat.toFixed(4)}</span></div>`).join('')
+        : (j && j.configured === false ? '<div class="moff" style="position:static;height:auto">云端没配高德 Key：搜索不可用，可点地图或用当前位置</div>' : '');
+      $('#geoTips').dataset.n = JSON.stringify(tips);
+    } catch(e) { $('#geoTips').innerHTML = '<div style="padding:10px;color:var(--dim);font-size:12px">搜索暂时连不上，稍后再试</div>'; }
+  }, 300);
+}
+$('#geoKw').oninput = e => geoSearch(e.target.value);
+$('#geoTips').onclick = e => {
+  const el = e.target.closest('[data-gtip]'); if (!el) return;
+  const tips = JSON.parse($('#geoTips').dataset.n || '[]'), tp = tips[+el.dataset.gtip];
+  if (!tp) return;
+  pickGeo({name: tp.name, ad: tp.ad, lat: tp.lat, lng: tp.lng, src: '搜索:' + tp.name});
+  moveAmap(tp.lng, tp.lat);
+  $('#geoTips').innerHTML = '';
+};
+/* 高德 JS API 地图：懒加载一次，之后复用；加载不了不影响搜索/定位 */
+function loadAmap(){
+  if (amapLoad) return amapLoad;
+  amapLoad = (async () => {
+    const box = $('#geoMap');
+    try {
+      const cfg = await fetch(server() + '/api/geo/config', {headers: apiHeaders(), signal: AbortSignal.timeout(8000)}).then(r => r.json());
+      if (!cfg || !cfg.jsKey) throw new Error('没配地图');
+      window._AMapSecurityConfig = {securityJsCode: cfg.jsCode || ''};
+      await new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(cfg.jsKey);
+        s.onload = ok; s.onerror = () => no(new Error('脚本加载失败'));
+        document.head.appendChild(s);
+      });
+      if (!window.AMap) throw new Error('地图初始化失败');
+      await new Promise(ok => setTimeout(ok, 350));   /* 等 sheet 弹出动画走完，容器才有真实尺寸 */
+      const map = new AMap.Map(box, {zoom: 15, center: [116.397, 39.909]});
+      const marker = new AMap.Marker({map});
+      const circle = new AMap.Circle({map, radius: geoR, center: map.getCenter(),
+        strokeColor: '#45E6F5', strokeWeight: 1, strokeOpacity: .6, fillColor: '#45E6F5', fillOpacity: .12});
+      amapMap = {map, marker, circle};
+      map.on('click', async e => {                    /* 点任意一点：标记 + 逆地理换人话 */
+        const lng = e.lnglat.getLng(), lat = e.lnglat.getLat();
+        marker.setPosition([lng, lat]); circle.setCenter([lng, lat]);
+        pickGeo({name: '定位中…', ad: '', lat, lng, src: '地图选点'}, true);
+        try {
+          const j = await fetch(server() + '/api/geo/regeo?lat=' + lat + '&lng=' + lng, {headers: apiHeaders(), signal: AbortSignal.timeout(8000)}).then(r => r.json());
+          pickGeo({name: (j && j.name) || '地图选点', ad: (j && j.ad) || '', lat, lng, src: '地图选点'});
+        } catch(err) { pickGeo({name: `地图选点 ${lng.toFixed(4)},${lat.toFixed(4)}`, ad: '', lat, lng, src: '地图选点'}); }
+      });
+      /* 初始中心：已有选择 > 当前定位 */
+      const c = geoPick || await hereGeo().catch(() => null);
+      if (c) moveAmap(c.lng, c.lat);
+      return amapMap;
+    } catch(e) {
+      box.innerHTML = '<div class="moff">地图加载不了（' + esc(e.message || '') + '）<br>用上面的搜索或「用当前位置」一样能设提醒</div>';
+      return null;
+    }
+  })();
+  return amapLoad;
+}
+function moveAmap(lng, lat){
+  if (!amapMap) return;
+  amapMap.map.setZoomAndCenter(15, [lng, lat]);
+  amapMap.marker.setPosition([lng, lat]);
+  amapMap.circle.setCenter([lng, lat]);
+}
+async function hereGeo(){
+  const l = await P.GeoNote.fix({timeout: 12000});
+  if (!l || !l.lat) throw new Error('没拿到定位');
+  return {lat: l.lat, lng: l.lng, name: '当前位置', ad: '', src: '当前位置'};
+}
+$('#geoHere').onclick = async () => {
+  $('#geoHint').textContent = '正在取定位…';
+  try { const g = await hereGeo(); pickGeo(g); moveAmap(g.lng, g.lat); }
+  catch(e) { flash('没拿到定位：检查位置权限（「始终允许」最准），或用搜索/地图选点'); }
+  finally { $('#geoHint').textContent = '进了半径圈，手机在口袋里也会弹提醒'; }
+};
+/* 选定一个点：展示 + 半径可调；soft=true 只更新展示不重画半径选择 */
+function pickGeo(g, soft){
+  geoPick = g;
+  const R = geoR;
+  $('#geoSel').innerHTML = `<b>⌖ ${esc(g.name || '已选')}</b>${g.ad ? `<small>${esc(g.ad)}</small>` : ''}
+    <div class="gr"><span>半径</span>${[300, 1000, 3000].map(r => `<button class="btn${r === R ? ' on' : ''}" data-gr="${r}">${r < 1000 ? r + ' 米' : (r / 1000) + ' 公里'}</button>`).join('')}</div>`;
+  $('#geoGo').disabled = false;
+  if (!soft && amapMap) amapMap.circle.setRadius(R);
+}
+$('#geoSel').onclick = e => {
+  const b = e.target.closest('[data-gr]'); if (!b) return;
+  geoR = +b.dataset.gr;
+  $$('#geoSel .gr button').forEach(x => x.classList.toggle('on', x === b));
+  if (amapMap) amapMap.circle.setRadius(geoR);
+};
+/* 确认：写原生围栏 + 任务标记 */
+$('#geoGo').onclick = async () => {
+  if (!geoPick || !geoTask) return;
+  const t = tasks.find(x => x.id === geoTask); if (!t) return;
+  try {
+    await P.GeoNote.add({taskId: t.id, title: t.title, body: geoPick.name ? '到 ' + geoPick.name + ' 附近了' : '', lat: geoPick.lat, lng: geoPick.lng, radius: geoR});
+    t.geo = {lat: geoPick.lat, lng: geoPick.lng, name: geoPick.name, src: geoPick.src, radius: geoR};
+    save(); closeSheet(); openDetail(t.id);
+    flash(`已设：到「${geoPick.name || t.title}」${geoR < 1000 ? geoR + ' 米' : (geoR / 1000) + ' 公里'}内会弹提醒`);
+  } catch(e) { flash('设置失败：' + (e.message || e)); }
+};
 async function clearGeoReminder(id){
   const t = tasks.find(x => x.id === id); if (!t) return;
   try { if (NATIVE && P.GeoNote) await P.GeoNote.clear({taskId: id}); } catch(e) {}
@@ -1867,7 +2002,7 @@ async function initNative(){
   const LN = P.LocalNotifications;
   /* 恢复地理围栏：任务上还挂着 geo（换机/重装/系统重启后原生侧没有），重新登记一遍（幂等） */
   if (P.GeoNote) tasks.filter(t => t.geo && !isDone(t)).forEach(t => {
-    P.GeoNote.add({taskId: t.id, title: t.title, body: t.place ? '到 ' + t.place + ' 附近了' : '', lat: t.geo.lat, lng: t.geo.lng, radius: t.geo.radius || 300}).catch(() => {});
+    P.GeoNote.add({taskId: t.id, title: t.title, body: (t.geo.name || t.place) ? '到 ' + (t.geo.name || t.place) + ' 附近了' : '', lat: t.geo.lat, lng: t.geo.lng, radius: t.geo.radius || 300}).catch(() => {});
   });
   if (LN) try {
     await LN.createChannel({id: 'nexus_remind', name: '任务提醒', description: '工作流节点到点提醒', importance: 5, visibility: 1, vibration: true});
